@@ -1,0 +1,11 @@
+//! Prints the proven model's output for every input pair, one hex byte per line.
+//! The model is proven to meet its contract. This printing loop has no contract.
+
+#[unconfined]
+fn main() {
+    for a in 0..=255u8 {
+        for b in 0..=255u8 {
+            println!("{:02x}", sat_add::sat_add(a, b));
+        }
+    }
+}

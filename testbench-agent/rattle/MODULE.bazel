@@ -1,0 +1,5 @@
+"""Reference models written in Rattle. Pass --override_module=rattle=/path/to/rattle/rattle."""
+
+module(name = "answer_keys")
+
+bazel_dep(name = "rattle")
