@@ -9,11 +9,15 @@ digits keep the entry that was shown last. The circuit breaks it: after an entry
 digits jump to the newest one. The memory loads its output at every clock edge, and the ninth entry goes into the place that
 the digits still come from.
 
-`fixed.sv` differs in one line of `lab9FIFO`:
+In `fixed.sv`, one line of `lab9FIFO` corrects that:
 
 ```systemverilog
 if(read_en) data_OUT <= mem[r_addr[2:0]];
 ```
+
+`lab9Control` has a second problem, which the agent warns about: it sets `w_en` and `r_en` with `=` in a clocked block. In some
+simulators the memory then sees a store one clock early, and the digits already jump at the first store. The agent tests the
+circuit as Yosys builds it. `fixed.sv` has `<=` in those four places, and Yosys proves that this doesn't change the circuit.
 
 To test both versions, in the agent's folder:
 
@@ -32,4 +36,5 @@ The switches are the operation, A and B, from the left.
 4. Press the read/write button. Set the switches to `000 010100 001001`, which is 20 + 9, and press the operator button eight
    times. At the eighth press the digits jump to 20, 09 and 29. With the changed line they stay at 03, 05 and 08.
 
-This is what a simulation of the whole calculator does. It hasn't been tried on a board yet.
+This is what a simulation of the whole calculator does. It hasn't been tried on a board yet. If Quartus refuses the mix of `=`
+and `<=` in `lab9Control`, use that module from `fixed.sv`.

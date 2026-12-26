@@ -126,6 +126,8 @@ Write the contract yourself, as a JSON file. This one is for the queue:
 - If the circuit takes four clock edges for each thing that it does, add `"clocks_per_step": 4`. The inputs then stay the same
   for four edges, except those that you list, as in `"pulses": ["press"]`. They are only on at the first one.
 - `python3 agent.py CIRCUIT.sv --contract CONTRACT.json --unproven` only runs the random test, without a proof.
+- If a clocked block sets a register with `=` and another one reads it, a simulation can differ from the hardware. The agent
+  names the lines, and tests the circuit as Yosys builds it.
 
 The circuit needs one clock and a reset. If it has something that the agent can't translate for the proof, the agent says so
 and runs only the random test.

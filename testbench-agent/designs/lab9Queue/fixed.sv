@@ -81,14 +81,14 @@ begin
 			
 		write: begin
 			temp_w <= temp_w + 4'd1;
-			w_en = 1'b1;
-			r_en = 1'b0;
+			w_en <= 1'b1;
+			r_en <= 1'b0;
 			end
 			
 		read: begin
 			temp_r <= temp_r + 4'd1;
-			r_en = 1'b1;
-			w_en = 1'b0;
+			r_en <= 1'b1;
+			w_en <= 1'b0;
 			end
 
 		waiting: begin

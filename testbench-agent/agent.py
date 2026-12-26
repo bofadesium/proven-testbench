@@ -24,7 +24,7 @@ from invariant import Induction, facts_in, find_facts
 from netlist import Circuit, NetlistError
 from read_table import Reading, read_table
 from rules import Contract, RuleError, read_ports
-from simulate import simulate, testbench
+from simulate import set_at_once, simulate, testbench
 from table import Table
 from token_factory import MODEL, Nemotron
 from write_model import check, complaints, write_model
@@ -100,10 +100,21 @@ def test_and_prove(contract: ClockedContract, path: Path, facts: Path | None, at
         circuit, problem = Circuit(source, contract.name, contract.clock), None
     except NetlistError as error:
         circuit, problem = None, error
-    with sequences.Tester(contract, source, circuit.inside() if circuit else {}) as tester:
+    print()
+    tested, inside = source, circuit.inside() if circuit else {}
+    at_once = {name: lines for name, lines in set_at_once(source).items() if not circuit or circuit.keeps(name)}
+    if at_once:
+        places = " and ".join(f"{name} (line{'s' * (len(lines) > 1)} {', '.join(map(str, lines))})"
+                              for name, lines in at_once.items())
+        print(f"Warning: {path.name} sets {places} with = in a clocked block. If another clocked block reads "
+              f"{'it' if len(at_once) == 1 else 'them'}, a simulation can differ from the hardware, so use <= there.")
+        if circuit:  # the netlist behaves like the hardware in every simulator
+            tested, inside = circuit.verilog, circuit.inside(netlist=True)
+            print("The results below are for the circuit as Yosys builds it.")
+    with sequences.Tester(contract, tested, inside) as tester:
         result = tester.test()
         failure = result.failure
-        print(f"\n{path.name}: {result}" + (". This is the shortest one that was found:" if failure else ""))
+        print(f"{path.name}: {result}" + (". This is the shortest one that was found:" if failure else ""))
         if not failure and attempts:
             try:
                 if problem:
