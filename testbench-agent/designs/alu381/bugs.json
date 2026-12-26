@@ -1,0 +1,9 @@
+[
+  {"name": "The two subtractions are swapped", "edits": [["f = b + ~a", "f = a + ~b "], ["f = a + ~b + 4'(cn)", "f = b + ~a + 4'(cn)"]]},
+  {"name": "The carry input is ignored in A minus B", "edits": [["f = a + ~b + 4'(cn)", "f = a - b"]]},
+  {"name": "The carry input is taken as a borrow in A minus B", "edits": [["f = a + ~b + 4'(cn)", "f = a - b - 4'(cn)"]]},
+  {"name": "The carry input is ignored in A plus B", "edits": [["f = a + b + 4'(cn)", "f = a + b"]]},
+  {"name": "S0 is taken as the most significant select bit", "edits": [["case (s)", "case ({s[0], s[1], s[2]})"]]},
+  {"name": "The top sum bit loses its carry", "edits": [["f = a + b + 4'(cn)", "f = {a[3] ^ b[3], 3'(a[2:0] + b[2:0] + 3'(cn))}"]]},
+  {"name": "OR and XOR are swapped", "edits": [["a ^ b", "a |  b"], ["a | b", "a ^ b"]]}
+]

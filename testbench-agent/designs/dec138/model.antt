@@ -1,0 +1,18 @@
+pow2 : ℕ → ℕ
+pow2 s =
+  if eqb s 0 then 1
+  else if eqb s 1 then 2
+  else if eqb s 2 then 4
+  else if eqb s 3 then 8
+  else if eqb s 4 then 16
+  else if eqb s 5 then 32
+  else if eqb s 6 then 64
+  else if eqb s 7 then 128
+  else 0
+
+model : Bool → Bool → Bool → ℕ → ℕ
+model g1 g2a_n g2b_n sel =
+  if g2a_n then 255
+  else if g2b_n then 255
+  else if not g1 then 255
+  else 255 - pow2 sel

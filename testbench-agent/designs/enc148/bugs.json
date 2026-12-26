@@ -1,0 +1,9 @@
+[
+  {"name": "The lowest input wins instead of the highest", "edits": [["int k = 0; k < 8; k++", "int k = 7; k >= 0; k--"]]},
+  {"name": "The code is active high", "edits": [["~3'(k)", "3'(k)"], ["a_n  = 3'b111", "a_n  = 3'b000"]]},
+  {"name": "Input 7 is never looked at", "edits": [["k < 8", "k < 7"]]},
+  {"name": "GS goes low when no input is active", "edits": [["ei_n || idle", "ei_n"]]},
+  {"name": "EO copies the opposite of GS, also when the part is disabled", "edits": [["ei_n || !idle", "!gs_n"]]},
+  {"name": "Input 0 doesn't count as active", "edits": [["&i_n;", "&i_n[7:1];"]]},
+  {"name": "The enable input doesn't gate the code", "edits": [["if (!ei_n)", "if (1'b1)"]]}
+]

@@ -1,0 +1,9 @@
+[
+  {"name": "The enable input G2B is ignored", "edits": [[" && !g2b_n", ""]]},
+  {"name": "The two active-low enables are ORed", "edits": [["!g2a_n && !g2b_n", "(!g2a_n || !g2b_n)"]]},
+  {"name": "G1 is taken as active low", "edits": [["g1 &&", "!g1 &&"]]},
+  {"name": "A is taken as the most significant select bit", "edits": [["y_n[sel]", "y_n[{sel[0], sel[1], sel[2]}]"]]},
+  {"name": "The outputs are numbered from the other end", "edits": [["y_n[sel]", "y_n[~sel]"]]},
+  {"name": "The outputs are active high", "edits": [["y_n = 8'hFF", "y_n = 8'h00"], ["1'b0", "1'b1"]]},
+  {"name": "The outputs float low when G1 disables the part", "edits": [["y_n = 8'hFF", "y_n = g1 ? 8'hFF : 8'h00"]]}
+]

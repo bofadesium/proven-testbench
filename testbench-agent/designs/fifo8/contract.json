@@ -1,0 +1,15 @@
+{
+ "clock": "clk",
+ "reset": "rst",
+ "counts": {
+  "writes": "wr_en && !full",
+  "reads": "rd_en && !empty"
+ },
+ "lists": {
+  "written": {"at": "writes", "word": "wr_data"}
+ },
+ "rules": [
+  {"then": {"full": "writes - reads == 8", "empty": "writes == reads"}},
+  {"when": "!empty", "then": {"rd_data": "written[reads]"}}
+ ]
+}

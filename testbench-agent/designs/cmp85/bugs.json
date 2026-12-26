@@ -1,0 +1,9 @@
+[
+  {"name": "The words are compared as signed numbers", "edits": [["(a > b)", "($signed(a) > $signed(b))"], ["(a < b)", "($signed(a) < $signed(b))"]]},
+  {"name": "A tie counts as greater", "edits": [["(a > b)", "(a >= b)"]]},
+  {"name": "Bit 0 is left out of the less-than comparison", "edits": [["(a < b)", "(a[3:1] < b[3:1])"]]},
+  {"name": "The cascade inputs are passed on unchanged", "edits": [["{!ilt, !igt, 1'b0}", "{igt, ilt, 1'b0}"]]},
+  {"name": "The equal input only counts when the other two are low", "edits": [["(ieq)", "(ieq && !igt && !ilt)"]]},
+  {"name": "The cascade inputs are swapped", "edits": [["{!ilt, !igt, 1'b0}", "{!igt, !ilt, 1'b0}"]]},
+  {"name": "Three low cascade inputs give three low outputs", "edits": [["{!ilt, !igt, 1'b0}", "{igt && !ilt, ilt && !igt, 1'b0}"]]}
+]

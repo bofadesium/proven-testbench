@@ -1,0 +1,3 @@
+model : ℕ → ℕ → ℕ
+model a b =
+    if leb (a + b) 255 then (a + b) else 255

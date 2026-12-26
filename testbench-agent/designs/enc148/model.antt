@@ -1,0 +1,13 @@
+model : Bool → ℕ → (ℕ × Bool × Bool)
+model ei_n i_n =
+  if ei_n then (7, true, true)
+  else if eqb i_n 255 then (7, true, false)
+  else if ltb i_n 128 then (0, false, true)
+  else if eqb (i_n / 64) 2 then (1, false, true)
+  else if eqb (i_n / 32) 6 then (2, false, true)
+  else if eqb (i_n / 16) 14 then (3, false, true)
+  else if eqb (i_n / 8) 30 then (4, false, true)
+  else if eqb (i_n / 4) 62 then (5, false, true)
+  else if eqb (i_n / 2) 126 then (6, false, true)
+  else if eqb i_n 254 then (7, false, true)
+  else (0, false, true)

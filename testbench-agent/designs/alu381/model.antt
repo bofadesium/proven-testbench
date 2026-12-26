@@ -1,0 +1,10 @@
+model : ℕ → ℕ → ℕ → Bool → ℕ
+model s a b cn =
+    if eqb s 0 then 0
+    else if eqb s 1 then ((b + (16 - a) + (if cn then 1 else 0) + (16 - 1)) % 16)
+    else if eqb s 2 then ((a + (16 - b) + (if cn then 1 else 0) + (16 - 1)) % 16)
+    else if eqb s 3 then ((a + b + (if cn then 1 else 0)) % 16)
+    else if eqb s 4 then (bit_xor a b)
+    else if eqb s 5 then (bit_or a b)
+    else if eqb s 6 then (bit_and a b)
+    else 15

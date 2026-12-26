@@ -1,0 +1,179 @@
+# Testbench agent with a proven answer key
+
+This agent tests a SystemVerilog circuit against a contract that you approve. Whatever the model says about the circuit has
+to pass a proof checker or a simulator before the agent believes it.
+
+**A circuit without memory**, such as a decoder or an ALU. The contract is the function table in its datasheet.
+
+1. NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory, copies the table from a picture. It makes five copies, and the
+   agent takes the most common reading of every cell.
+2. You compare the copy with the picture and approve it.
+3. Nemotron writes a model of the circuit in AnTT, the proof language of Anthropic's
+   [Rattle](https://github.com/anthropics/rattle). AnTT accepts the model only with a proof that it meets the contract for
+   every input. A refusal goes back to Nemotron.
+4. AnTT works out the answer key from the proven model. Verilator runs the circuit on every input, and the agent reports
+   how many are wrong and the first one.
+
+**A circuit with memory**, such as a queue. The contract says what the outputs have to be, given what happened since the
+last reset.
+
+1. Verilator runs the circuit on 2,000 random sequences of inputs. If one of them breaks the contract, the agent makes it as
+   short as it can and shows it to you.
+2. If they all pass, Nemotron reads the circuit. It can finish in two ways: with facts about the registers from which AnTT
+   proves the circuit right for every sequence of inputs, or with a sequence on which Verilator shows that it is wrong.
+
+So you check a short contract. You don't have to trust any code that a model wrote.
+
+## Examples
+
+`designs/lab9ALU` has the ALU of a small calculator. Its overflow light has a real bug, and `fixed.sv` is the corrected
+version.
+
+```
+$ python3 agent.py designs/lab9ALU/lab9ALU.sv designs/lab9ALU/fixed.sv --table designs/lab9ALU/table.png
+...
+model 1: proved
+lab9ALU.sv: 8,192 of 32,768 cases fail, first at A=0, B=1, operation=1: expected overflow=0, result=63, got overflow=1, result=63
+fixed.sv: all 32,768 cases pass
+```
+
+0 - 1 is -1, which fits in 6 bits, but the circuit lights the overflow light.
+
+`designs/fifo8` has a queue of eight bytes, and a version of it that drops its bytes after 256 clock edges without a read.
+The random test never waits that long.
+
+```
+$ python3 agent.py designs/fifo8/fifo8.sv designs/fifo8/fifo8_buggy.sv --contract designs/fifo8/contract.json
+...
+fifo8.sv: all 2,000 random sequences of 100 steps pass
+AnTT's copy of the circuit does the same as the simulation
+answer 1: 5 facts proven, and the outputs are right
+fifo8.sv: proven right for every sequence of inputs, from the 5 facts that nvidia/Nemotron-3.5-Super-VL found for $0.004
+
+fifo8_buggy.sv: all 2,000 random sequences of 100 steps pass
+AnTT's copy of the circuit does the same as the simulation
+nvidia/Nemotron-3.5-Super-VL found inputs that break the contract, for $0.002. The simulation confirms it:
+ edge  wr_en  wr_data  rd_en  rd_data  full  empty
+    1      1        0      0        -     0      1
+2-256      0        0      0        0     0      0
+  257      0        0      0        -     0      1
+At edge 257, empty has to be 0.
+```
+
+## Set up
+
+You need x86-64 Linux, or WSL2 on Windows. These steps were tested on Ubuntu 22.04.
+
+```sh
+sudo apt install python3-venv g++ make perl git
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt        # also installs Verilator 5 and Yosys
+./get_antt.sh                          # builds the proof checker: needs Rust (https://rustup.rs) and about 20 minutes
+```
+
+If you have Rattle's source code already, use `./get_antt.sh /path/to/rattle`. It takes the proof checker from there if
+Rattle was built, and otherwise builds only the proof checker. The full Rattle compiler isn't needed.
+
+Try it without an API key. These commands use a saved model and saved facts, and have them proven again:
+
+```sh
+python3 agent.py designs/lab9ALU/lab9ALU.sv designs/lab9ALU/fixed.sv \
+    --contract designs/lab9ALU/contract.json --model designs/lab9ALU/model.antt
+python3 agent.py designs/fifo8/fifo8.sv --contract designs/fifo8/contract.json --facts designs/fifo8/facts.antt
+```
+
+To let Nemotron do the work, put `NEBIUS_API_KEY=...` in a file named `.env`, with a key from
+[Token Factory](https://tokenfactory.nebius.com). Then run the examples above. The first takes about a minute and costs about
+4 cents, and the second takes about a minute and costs about 1 cent.
+
+## Use it for your own circuit
+
+The module's header has to declare the ports, as in `module gate (input logic [3:0] a, output logic y);`, and can't have
+parameters. Afterwards `out/NAME` has the contract, a testbench, what was proven, and any failing sequence.
+
+### Without memory
+
+```sh
+python3 agent.py CIRCUIT.sv --table TABLE.png
+```
+
+It shows the table that it read and asks for your approval. If a cell is wrong, say no, correct `out/NAME/contract.json`,
+and pass that file with `--contract`.
+
+The circuit can have at most 20 input bits. Comments beside the ports help Nemotron match them with the picture. It never
+sees the rest of the circuit.
+
+### With memory
+
+Write the contract yourself, as a JSON file. This one is for the queue:
+
+```json
+{
+ "clock": "clk",
+ "reset": "rst",
+ "counts": {"writes": "wr_en && !full", "reads": "rd_en && !empty"},
+ "lists": {"written": {"at": "writes", "word": "wr_data"}},
+ "rules": [
+  {"then": {"full": "writes - reads == 8", "empty": "writes == reads"}},
+  {"when": "!empty", "then": {"rd_data": "written[reads]"}}
+ ]
+}
+```
+
+- A count goes up at each clock edge at which its condition holds. A list takes in a word at each of those edges.
+- The rules say what the outputs have to be before each clock edge. Without a rule that applies, an output can be anything.
+- For a reset that is active low, write `!rst_n`.
+- If the circuit takes four clock edges for each thing that it does, add `"clocks_per_step": 4`. The inputs then stay the same
+  for four edges, except those that you list, as in `"pulses": ["press"]`. They are only on at the first one.
+- `python3 agent.py CIRCUIT.sv --contract CONTRACT.json --unproven` only runs the random test, without a proof.
+
+The circuit needs one clock and a reset. If it has something that the agent can't translate for the proof, the agent says so
+and runs only the random test.
+
+## Results
+
+Measured on 2026-12-26 with `nvidia/Nemotron-3.5-Super-VL`:
+
+| Step | Result |
+|---|---|
+| Copying a table | Right for all six simple circuits after the vote. 31 of 33 single copies had no mistake |
+| Copying the LS181 table, with 48 functions | Wrong in all 5 copies: small bars over letters are misread. Its contract here was corrected by hand |
+| Writing a model that AnTT proves | 24 of 24 runs over eight circuits, 22 of them on the first try |
+| Finding bugs with the proven keys | 49 of 49 over seven circuits, and no false alarm |
+| Random test of the queue with ten planted bugs | Finds nine. Its shortest failing sequences have 1 to 18 clock edges |
+| Finding the tenth bug, which needs 257 clock edges | Nemotron finds it in 5 of 5 runs, and the simulation confirms it |
+| Proving the correct queue | 5 of 5 runs, for less than 1 cent each |
+
+`compare.py` makes the last four measurements. For the circuits with a table, it also asks Nemotron for ordinary answer keys
+as a baseline: Python programs written straight from the same picture. 29 of 30 such keys for the simple circuits were
+right. For the LS181 four of five were wrong and would have reported a correct circuit as broken, and the fifth program
+crashed.
+
+## What the proof covers
+
+- The proof shows that the answer key, or the circuit with memory, follows the contract. It can't show that the contract says
+  what you mean, which is why you approve it.
+- For a small table, the agent can also work the contract out for every input, and it checks the proven key against that.
+  The proof matters most for circuits with memory, because no test can try every sequence of inputs.
+- The proof for a circuit with memory is about a translation of it, which Yosys and `netlist.py` make. Before each proof,
+  AnTT works out the translated circuit on a simulated run of 40 steps, and it has to do the same as in Verilator.
+- That proof starts from any values in the registers. It covers one reset, and any inputs after it.
+- AnTT is a research preview.
+- The tables in `designs/` are drawings by `draw_tables.py`. They are not copies of a manufacturer's page.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `agent.py` | The command line, and the steps above |
+| `read_table.py`, `table.py` | Copying a table, comparing copies, and turning a table into rules |
+| `rules.py` | The contract's rules: SystemVerilog expressions, and checks that they cover every input and never disagree |
+| `clauses.py`, `antt.py`, `write_model.py` | The rules in AnTT, running the proof checker, and asking Nemotron for a model |
+| `simulate.py` | The testbench for a circuit without memory, and running Verilator |
+| `clocked.py`, `sequences.py` | The contract of a circuit with memory, and testing it on sequences of inputs |
+| `netlist.py`, `invariant.py`, `facts.py` | Translating a circuit with memory to AnTT, asking Nemotron for facts, and trying each fact on a simulated run |
+| `plain_key.py`, `bugs.py`, `compare.py` | The baseline, the planted bugs, and the measurements |
+| `designs/` | The circuits with their contracts, proven models or facts, and bugs |
+| `board/de2_115/`, `designs/lab9ALU/board/` | The decoder and the ALU on a DE2-115 board, each beside its answer key |
+
+`python3 -m unittest` runs the tests without calling a model.

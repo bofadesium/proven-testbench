@@ -1,0 +1,20 @@
+model : Bool → Bool → ℕ → ℕ
+model bi_n lt_n bcd =
+  if not bi_n then 127
+  else if not lt_n then 0
+  else if eqb bcd 0 then 1
+  else if eqb bcd 1 then 79
+  else if eqb bcd 2 then 18
+  else if eqb bcd 3 then 6
+  else if eqb bcd 4 then 76
+  else if eqb bcd 5 then 36
+  else if eqb bcd 6 then 96
+  else if eqb bcd 7 then 15
+  else if eqb bcd 8 then 0
+  else if eqb bcd 9 then 12
+  else if eqb bcd 10 then 114
+  else if eqb bcd 11 then 102
+  else if eqb bcd 12 then 92
+  else if eqb bcd 13 then 52
+  else if eqb bcd 14 then 112
+  else 127
