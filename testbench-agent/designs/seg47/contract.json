@@ -1,0 +1,335 @@
+{
+ "columns": [
+  {
+   "heading": "BI",
+   "signal": "bi_n"
+  },
+  {
+   "heading": "LT",
+   "signal": "lt_n"
+  },
+  {
+   "heading": "D",
+   "signal": "bcd[3]"
+  },
+  {
+   "heading": "C",
+   "signal": "bcd[2]"
+  },
+  {
+   "heading": "B",
+   "signal": "bcd[1]"
+  },
+  {
+   "heading": "A",
+   "signal": "bcd[0]"
+  },
+  {
+   "heading": "a",
+   "signal": "seg_n[6]"
+  },
+  {
+   "heading": "b",
+   "signal": "seg_n[5]"
+  },
+  {
+   "heading": "c",
+   "signal": "seg_n[4]"
+  },
+  {
+   "heading": "d",
+   "signal": "seg_n[3]"
+  },
+  {
+   "heading": "e",
+   "signal": "seg_n[2]"
+  },
+  {
+   "heading": "f",
+   "signal": "seg_n[1]"
+  },
+  {
+   "heading": "g",
+   "signal": "seg_n[0]"
+  }
+ ],
+ "rows": [
+  [
+   "H",
+   "H",
+   "L",
+   "L",
+   "L",
+   "L",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "OFF"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "L",
+   "L",
+   "H",
+   "OFF",
+   "ON",
+   "ON",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "L",
+   "H",
+   "L",
+   "ON",
+   "ON",
+   "OFF",
+   "ON",
+   "ON",
+   "OFF",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "L",
+   "H",
+   "H",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "OFF",
+   "OFF",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "H",
+   "L",
+   "L",
+   "OFF",
+   "ON",
+   "ON",
+   "OFF",
+   "OFF",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "H",
+   "L",
+   "H",
+   "ON",
+   "OFF",
+   "ON",
+   "ON",
+   "OFF",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "H",
+   "H",
+   "L",
+   "OFF",
+   "OFF",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "H",
+   "H",
+   "H",
+   "ON",
+   "ON",
+   "ON",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "L",
+   "L",
+   "L",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "L",
+   "L",
+   "H",
+   "ON",
+   "ON",
+   "ON",
+   "OFF",
+   "OFF",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "L",
+   "H",
+   "L",
+   "OFF",
+   "OFF",
+   "OFF",
+   "ON",
+   "ON",
+   "OFF",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "L",
+   "H",
+   "H",
+   "OFF",
+   "OFF",
+   "ON",
+   "ON",
+   "OFF",
+   "OFF",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "H",
+   "L",
+   "L",
+   "OFF",
+   "ON",
+   "OFF",
+   "OFF",
+   "OFF",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "H",
+   "L",
+   "H",
+   "ON",
+   "OFF",
+   "OFF",
+   "ON",
+   "OFF",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "H",
+   "H",
+   "L",
+   "OFF",
+   "OFF",
+   "OFF",
+   "ON",
+   "ON",
+   "ON",
+   "ON"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "H",
+   "H",
+   "H",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF"
+  ],
+  [
+   "L",
+   "X",
+   "X",
+   "X",
+   "X",
+   "X",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF",
+   "OFF"
+  ],
+  [
+   "H",
+   "L",
+   "X",
+   "X",
+   "X",
+   "X",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON",
+   "ON"
+  ]
+ ],
+ "meanings": {
+  "H": "1",
+  "L": "0",
+  "ON": "0",
+  "OFF": "1",
+  "X": "x"
+ }
+}

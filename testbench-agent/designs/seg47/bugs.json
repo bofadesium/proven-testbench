@@ -1,0 +1,9 @@
+[
+  {"name": "The 6 has a top bar", "edits": [["4'd6:  lit = 7'b0011111", "4'd6:  lit = 7'b1011111"]]},
+  {"name": "The 9 has a bottom bar", "edits": [["4'd9:  lit = 7'b1110011", "4'd9:  lit = 7'b1111011"]]},
+  {"name": "Lamp test wins over blanking", "edits": [["!bi_n ? 7'b1111111 : !lt_n ? 7'b0000000", "!lt_n ? 7'b0000000 : !bi_n ? 7'b1111111"]]},
+  {"name": "The outputs are active high", "edits": [["~lit", "lit"]]},
+  {"name": "Codes above 9 are blank", "edits": [["case (bcd)", "case (bcd > 4'd9 ? 4'd15 : bcd)"]]},
+  {"name": "Code 10 shows the letter A", "edits": [["7'b0001101", "7'b1110111"]]},
+  {"name": "Segments a to g are in the opposite order", "edits": [["~lit", "~{lit[0], lit[1], lit[2], lit[3], lit[4], lit[5], lit[6]}"]]}
+]

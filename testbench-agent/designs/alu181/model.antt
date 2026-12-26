@@ -1,0 +1,59 @@
+notb : ℕ → ℕ
+notb x = 15 - x
+
+model : ℕ → Bool → Bool → ℕ → ℕ → ℕ
+model s m cn_n a b =
+  if m then
+    if eqb s 0 then notb a
+    else if eqb s 1 then notb (bit_or a b)
+    else if eqb s 2 then bit_and (notb a) b
+    else if eqb s 3 then 0
+    else if eqb s 4 then notb (bit_and a b)
+    else if eqb s 5 then notb b
+    else if eqb s 6 then bit_xor a b
+    else if eqb s 7 then bit_and a (notb b)
+    else if eqb s 8 then bit_or (notb a) b
+    else if eqb s 9 then notb (bit_xor a b)
+    else if eqb s 10 then b
+    else if eqb s 11 then bit_and a b
+    else if eqb s 12 then 15
+    else if eqb s 13 then bit_or a (notb b)
+    else if eqb s 14 then bit_or a b
+    else if eqb s 15 then a
+    else 0
+  else if cn_n then
+    if eqb s 0 then a
+    else if eqb s 1 then bit_or a b
+    else if eqb s 2 then bit_or a (notb b)
+    else if eqb s 3 then 15
+    else if eqb s 4 then (a + (bit_and a (notb b))) % 16
+    else if eqb s 5 then ((bit_or a b) + (bit_and a (notb b))) % 16
+    else if eqb s 6 then (a + (16 - b) + 15) % 16
+    else if eqb s 7 then ((bit_and a (notb b)) + 15) % 16
+    else if eqb s 8 then (a + (bit_and a b)) % 16
+    else if eqb s 9 then (a + b) % 16
+    else if eqb s 10 then ((bit_or a (notb b)) + (bit_and a b)) % 16
+    else if eqb s 11 then ((bit_and a b) + 15) % 16
+    else if eqb s 12 then (a + a) % 16
+    else if eqb s 13 then ((bit_or a b) + a) % 16
+    else if eqb s 14 then ((bit_or a (notb b)) + a) % 16
+    else if eqb s 15 then (a + 15) % 16
+    else 0
+  else
+    if eqb s 0 then (a + 1) % 16
+    else if eqb s 1 then ((bit_or a b) + 1) % 16
+    else if eqb s 2 then ((bit_or a (notb b)) + 1) % 16
+    else if eqb s 3 then 0
+    else if eqb s 4 then (a + (bit_and a (notb b)) + 1) % 16
+    else if eqb s 5 then ((bit_or a b) + (bit_and a (notb b)) + 1) % 16
+    else if eqb s 6 then (a + (16 - b)) % 16
+    else if eqb s 7 then bit_and a (notb b)
+    else if eqb s 8 then (a + (bit_and a b) + 1) % 16
+    else if eqb s 9 then (a + b + 1) % 16
+    else if eqb s 10 then ((bit_or a (notb b)) + (bit_and a b) + 1) % 16
+    else if eqb s 11 then bit_and a b
+    else if eqb s 12 then (a + a + 1) % 16
+    else if eqb s 13 then ((bit_or a b) + a + 1) % 16
+    else if eqb s 14 then ((bit_or a (notb b)) + a + 1) % 16
+    else if eqb s 15 then a
+    else 0

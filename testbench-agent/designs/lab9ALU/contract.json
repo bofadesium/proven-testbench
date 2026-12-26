@@ -1,0 +1,82 @@
+{
+ "columns": [
+  {
+   "heading": "operation",
+   "signal": "operation"
+  },
+  {
+   "heading": "result",
+   "signal": "result"
+  },
+  {
+   "heading": "overflow",
+   "signal": "overflow"
+  }
+ ],
+ "rows": [
+  [
+   "000",
+   "A + B",
+   "1 if out of range"
+  ],
+  [
+   "001",
+   "A - B",
+   {
+    "1 if out of range": "($signed(A) - $signed(B) > 31) || ($signed(A) - $signed(B) < -32)"
+   }
+  ],
+  [
+   "010",
+   {
+    "0": "1'b0"
+   },
+   "0"
+  ],
+  [
+   "011",
+   {
+    "0": "1'b0"
+   },
+   "0"
+  ],
+  [
+   "100",
+   "A = B",
+   "0"
+  ],
+  [
+   "101",
+   "A > B",
+   "0"
+  ],
+  [
+   "110",
+   "A < B",
+   "0"
+  ],
+  [
+   "111",
+   "A = 0",
+   "0"
+  ]
+ ],
+ "meanings": {
+  "000": "3'b000",
+  "A + B": "A + B",
+  "1 if out of range": "($signed(A) + $signed(B) > 31) || ($signed(A) + $signed(B) < -32)",
+  "001": "3'b001",
+  "A - B": "A - B",
+  "010": "3'b010",
+  "0": "0",
+  "011": "3'b011",
+  "100": "3'b100",
+  "A = B": "A == B",
+  "101": "3'b101",
+  "A > B": "A > B",
+  "110": "3'b110",
+  "A < B": "A < B",
+  "111": "3'b111",
+  "A = 0": "A == 0"
+ }
+}

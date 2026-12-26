@@ -1,0 +1,9 @@
+[
+  {"name": "The carry input is taken as active high", "edits": [["4'(!cn_n)", "4'(cn_n)"]]},
+  {"name": "S0 and S1 are swapped", "edits": [["s[0]", "s[1]"], ["s[1]", "s[0]"]]},
+  {"name": "M chooses the wrong half of the table", "edits": [["m ?", "!m ?"]]},
+  {"name": "The logic functions follow the table for active-low data", "edits": [["~(x ^ y)", "x ^ y"]]},
+  {"name": "The carry input also changes the logic functions", "edits": [["~(x ^ y)", "~(x ^ y) + 4'(!cn_n)"]]},
+  {"name": "S2 adds AB instead of A and not B", "edits": [["a & ~b & {4{s[2]}}", "a & b & {4{s[2]}}"]]},
+  {"name": "The carry stops between bit 1 and bit 2", "edits": [["x + y + 4'(!cn_n)", "{2'(x[3:2] + y[3:2]), 2'(x[1:0] + y[1:0] + 2'(!cn_n))}"]]}
+]

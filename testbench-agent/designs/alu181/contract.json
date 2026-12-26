@@ -1,0 +1,227 @@
+{
+ "columns": [
+  {
+   "heading": "S3",
+   "signal": "s[3]"
+  },
+  {
+   "heading": "S2",
+   "signal": "s[2]"
+  },
+  {
+   "heading": "S1",
+   "signal": "s[1]"
+  },
+  {
+   "heading": "S0",
+   "signal": "s[0]"
+  },
+  {
+   "heading": "M = H: F",
+   "signal": "f",
+   "when": "m == 1"
+  },
+  {
+   "heading": "M = L, CN = H: F",
+   "signal": "f",
+   "when": "m == 0 && cn_n == 1"
+  },
+  {
+   "heading": "M = L, CN = L: F",
+   "signal": "f",
+   "when": "m == 0 && cn_n == 0"
+  }
+ ],
+ "rows": [
+  [
+   "L",
+   "L",
+   "L",
+   "L",
+   "~A",
+   "A",
+   "A plus 1"
+  ],
+  [
+   "L",
+   "L",
+   "L",
+   "H",
+   "~(A + B)",
+   "A + B",
+   "(A + B) plus 1"
+  ],
+  [
+   "L",
+   "L",
+   "H",
+   "L",
+   "~A B",
+   "A + ~B",
+   "(A + ~B) plus 1"
+  ],
+  [
+   "L",
+   "L",
+   "H",
+   "H",
+   "Logical 0",
+   "minus 1",
+   "zero"
+  ],
+  [
+   "L",
+   "H",
+   "L",
+   "L",
+   "~(A B)",
+   "A plus A ~B",
+   "A plus A ~B plus 1"
+  ],
+  [
+   "L",
+   "H",
+   "L",
+   "H",
+   "~B",
+   "(A + B) plus A ~B",
+   "(A + B) plus A ~B plus 1"
+  ],
+  [
+   "L",
+   "H",
+   "H",
+   "L",
+   "A ⊕ B",
+   "A minus B minus 1",
+   "A minus B"
+  ],
+  [
+   "L",
+   "H",
+   "H",
+   "H",
+   "A ~B",
+   "A ~B minus 1",
+   "A ~B"
+  ],
+  [
+   "H",
+   "L",
+   "L",
+   "L",
+   "~A + B",
+   "A plus A B",
+   "A plus A B plus 1"
+  ],
+  [
+   "H",
+   "L",
+   "L",
+   "H",
+   "~(A ⊕ B)",
+   "A plus B",
+   "A plus B plus 1"
+  ],
+  [
+   "H",
+   "L",
+   "H",
+   "L",
+   "B",
+   "(A + ~B) plus A B",
+   "(A + ~B) plus A B plus 1"
+  ],
+  [
+   "H",
+   "L",
+   "H",
+   "H",
+   "A B",
+   "A B minus 1",
+   "A B"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "L",
+   "Logical 1",
+   "A plus A",
+   "A plus A plus 1"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "H",
+   "A + ~B",
+   "(A + B) plus A",
+   "(A + B) plus A plus 1"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "L",
+   "A + B",
+   "(A + ~B) plus A",
+   "(A + ~B) plus A plus 1"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "H",
+   "A",
+   "A minus 1",
+   "A"
+  ]
+ ],
+ "meanings": {
+  "L": "0",
+  "~A": "~a",
+  "A": "a",
+  "A plus 1": "a + 1",
+  "H": "1",
+  "~(A + B)": "~(a | b)",
+  "A + B": "a | b",
+  "(A + B) plus 1": "(a | b) + 1",
+  "~A B": "~a & b",
+  "A + ~B": "a | ~b",
+  "(A + ~B) plus 1": "(a | ~b) + 1",
+  "Logical 0": "4'b0000",
+  "minus 1": "4'b1111",
+  "zero": "4'b0000",
+  "~(A B)": "~(a & b)",
+  "A plus A ~B": "a + (a & ~b)",
+  "A plus A ~B plus 1": "a + (a & ~b) + 1",
+  "~B": "~b",
+  "(A + B) plus A ~B": "(a | b) + (a & ~b)",
+  "(A + B) plus A ~B plus 1": "(a | b) + (a & ~b) + 1",
+  "A ⊕ B": "a ^ b",
+  "A minus B minus 1": "a - b - 1",
+  "A minus B": "a - b",
+  "A ~B": "a & ~b",
+  "A ~B minus 1": "(a & ~b) - 1",
+  "~A + B": "~a | b",
+  "A plus A B": "a + (a & b)",
+  "A plus A B plus 1": "a + (a & b) + 1",
+  "~(A ⊕ B)": "~(a ^ b)",
+  "A plus B": "a + b",
+  "A plus B plus 1": "a + b + 1",
+  "B": "b",
+  "(A + ~B) plus A B": "(a | ~b) + (a & b)",
+  "(A + ~B) plus A B plus 1": "(a | ~b) + (a & b) + 1",
+  "A B": "a & b",
+  "A B minus 1": "(a & b) - 1",
+  "Logical 1": "4'b1111",
+  "A plus A": "a + a",
+  "A plus A plus 1": "a + a + 1",
+  "(A + B) plus A": "(a | b) + a",
+  "(A + B) plus A plus 1": "(a | b) + a + 1",
+  "(A + ~B) plus A": "(a | ~b) + a",
+  "(A + ~B) plus A plus 1": "(a | ~b) + a + 1",
+  "A minus 1": "a - 1"
+ }
+}

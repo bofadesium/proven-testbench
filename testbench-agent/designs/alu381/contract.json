@@ -1,0 +1,82 @@
+{
+ "columns": [
+  {
+   "heading": "S0",
+   "signal": "s[0]"
+  },
+  {
+   "heading": "S1",
+   "signal": "s[1]"
+  },
+  {
+   "heading": "S2",
+   "signal": "s[2]"
+  },
+  {
+   "heading": "F",
+   "signal": "f"
+  }
+ ],
+ "rows": [
+  [
+   "L",
+   "L",
+   "L",
+   "Clear"
+  ],
+  [
+   "H",
+   "L",
+   "L",
+   "B minus A"
+  ],
+  [
+   "L",
+   "H",
+   "L",
+   "A minus B"
+  ],
+  [
+   "H",
+   "H",
+   "L",
+   "A plus B"
+  ],
+  [
+   "L",
+   "L",
+   "H",
+   "A XOR B"
+  ],
+  [
+   "H",
+   "L",
+   "H",
+   "A OR B"
+  ],
+  [
+   "L",
+   "H",
+   "H",
+   "A AND B"
+  ],
+  [
+   "H",
+   "H",
+   "H",
+   "Preset"
+  ]
+ ],
+ "meanings": {
+  "L": "0",
+  "Clear": "4'b0000",
+  "H": "1",
+  "B minus A": "b - a + cn - 1",
+  "A minus B": "a - b + cn - 1",
+  "A plus B": "a + b + cn",
+  "A XOR B": "a ^ b",
+  "A OR B": "a | b",
+  "A AND B": "a & b",
+  "Preset": "4'b1111"
+ }
+}

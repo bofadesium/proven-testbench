@@ -1,0 +1,26 @@
+pos : ℕ → ℕ
+pos x = cond (leb 32 x) 1 0
+
+model : ℕ → ℕ → ℕ → (Bool × ℕ)
+model A B operation =
+  if eqb operation 0 then
+    (
+      (ltb (64 * (pos A) + 64 * (pos B) + 31) (A + B))
+      || (ltb (A + B + 32) (64 * (pos A) + 64 * (pos B)))
+    ,
+      (A + B) % 64
+    )
+  else if eqb operation 1 then
+    (
+      (ltb (64 * (pos A) + B + 31) (A + 64 * (pos B)))
+      || (ltb (A + 64 * (pos B) + 32) (64 * (pos A) + B))
+    ,
+      (A + (64 - B)) % 64
+    )
+  else if eqb operation 2 then (false, 0)
+  else if eqb operation 3 then (false, 0)
+  else if eqb operation 4 then (false, cond (eqb A B) 1 0)
+  else if eqb operation 5 then (false, cond (ltb B A) 1 0)
+  else if eqb operation 6 then (false, cond (ltb A B) 1 0)
+  else if eqb operation 7 then (false, cond (eqb A 0) 1 0)
+  else (false, 0)

@@ -1,0 +1,8 @@
+[
+  {"name": "Subtract forgets the + 1 of the two's complement", "edits": [["A + (~B+1)", "A + ~B"]]},
+  {"name": "Greater than compares signed numbers", "edits": [["(A > B)", "($signed(A) > $signed(B))"]]},
+  {"name": "Less than also holds for equal numbers", "edits": [["(A < B)", "(A <= B)"]]},
+  {"name": "The zero test leaves out the top bit", "edits": [["(A == 6'b000000)", "(A[4:0] == 5'b00000)"]]},
+  {"name": "The unused codes give A", "edits": [["result <= 6'b000000", "result <= A"]]},
+  {"name": "The overflow light misses negative differences", "edits": [["(A[5] != B[5] && result[5] != A[5])", "(~A[5] & B[5] & result[5])"]]}
+]
