@@ -49,7 +49,8 @@ numbers k still matter, and at which address word k is. The example run shows wh
 
 What you need of the language:
 - A number is a natural number, so subtraction stops at 0. Write a ≡ b + 3, not a - b ≡ 3.
-- A fact is a ≡ b, a < b or a ≤ b, or has a condition: a ≡ 0 → b < 4. For a Bool c write c ≡ true or c ≡ false.
+- A fact is a ≡ b, a ≢ b, a < b or a ≤ b. For a Bool c write c ≡ true or c ≡ false.
+- With a condition it is a ≡ 0 → b < 4, and with two conditions a ≢ 0 → c ≡ false → b < 4. Don't join them with &&.
 - A fact about all numbers k from a to b - 1: (k : ℕ) → a ≤ k → k < b → f k ≡ g k
 - Arithmetic is a + b, a * b, a / b, a % b. A register of 4 bits that counts up is a count modulo 16: a ≡ b % 16
 - Tests that give a Bool are eqb a b, ltb a b, leb a b, not c, c && d, c || d. bit c is 1 if c is true, and otherwise 0.
@@ -208,8 +209,13 @@ Small i = {' × '.join(inputs) or 'Unit {0}'}
         """The parts of a state, for Nemotron."""
         lines = [f"- s.{name} k, the word at address k of the memory {name}, a number below {2 ** int(cell['parameters']['WIDTH'], 2)}"
                  for name, cell in self.circuit.memories]
-        return "\n".join(lines + [f"- s.{name}, " + (f"a number below {2 ** len(bits)}" if len(bits) > 1 else "a Bool")
-                                  for name, bits in self.circuit.registers])
+        lines += [f"- s.{name}, " + (f"a number below {2 ** len(bits)}" if len(bits) > 1 else "a Bool")
+                  for name, bits in self.circuit.registers]
+        registers = {name for name, _ in self.circuit.registers}
+        others = [port.name for port in self.contract.outputs if spelled(port.name) not in registers]
+        if others:
+            lines.append(f"These outputs are not in s, so a fact can't use them: {', '.join(others)}")
+        return "\n".join(lines)
 
     def module(self, facts: list[str]) -> str:
         """The facts together, and for each the two proofs that AnTT has to find. The last proof is about the outputs."""
@@ -383,7 +389,8 @@ def feedback(findings: Findings) -> str:
         lines += [f"{fact}\n{where}" for fact, where in findings.false]
     if findings.refused:
         lines.append("AnTT could not prove these facts. It shows the values of a state that all your facts allow. If the circuit "
-                     "can never be in that state, a fact that rules it out is missing. Otherwise the refused fact is wrong.")
+                     "can never be in that state, a fact that rules it out is missing. Otherwise the refused fact is wrong. "
+                     "It will try them again together with your next facts.")
         lines += [f"{fact}\n{objection[:900]}" for fact, objection in findings.refused[:4]]
     lines.append("It keeps these facts:\n" + "\n".join(findings.kept) if findings.kept else "It keeps none of the facts.")
     lines.append(f"They are not enough to show that the outputs are right:\n{findings.objection[:1500]}")
@@ -396,7 +403,7 @@ def tried(facts: list[str], example: Example) -> tuple[list[str], list[tuple[str
     states, moment = example.states(), example.contract.moment
     places = {fact: false_in(fact, states) for fact in facts}
     return ([fact for fact, place in places.items() if not place],
-            [(fact, f"Before {moment} {place[0]}, {place[1]}.") for fact, place in places.items() if place])
+            [(fact, f"Before {moment} {place[0]}, {place[1]}.{example.left_open(place[0])}") for fact, place in places.items() if place])
 
 
 def constants(induction: Induction, example: Example) -> list[str]:
@@ -424,7 +431,7 @@ def find_facts(model: Nemotron, induction: Induction, source: str, tester: Teste
                effort: str = "medium") -> Search:
     """Asks Nemotron for facts until AnTT can show with them that the circuit is right, or until it is shown to be wrong."""
     started, contract, example = time.monotonic(), induction.contract, tester.example
-    search, kept = Search(contract.name), induction.settle(constants(induction, example)).kept
+    search, kept, waiting = Search(contract.name), induction.settle(constants(induction, example)).kept, []
     messages = [{"role": "user", "content": prompt(induction, source, example, kept)}]
     for _ in range(attempts):
         reply = model.ask(messages, effort)
@@ -435,11 +442,12 @@ def find_facts(model: Nemotron, induction: Induction, source: str, tester: Teste
             if search.failure:
                 break
             if steps:
-                raise Rejected(f"The outputs are right at each {contract.moment} of that sequence. At the last one, {tester.last(steps)}.")
+                raise Rejected(f"The outputs are right at each {contract.moment} of that sequence. At the last one, {tester.last(steps)}")
             facts, false = tried(facts_of(reply.text), example)
-            findings = induction.settle(list(dict.fromkeys(kept + facts)))
+            findings = induction.settle(list(dict.fromkeys(kept + facts + waiting)))
             findings.false = false
             kept, answer = findings.kept, feedback(findings)
+            waiting = [fact for fact, objection in findings.refused if "NoProofFound" in objection]  # it may only lack another fact
         except Rejected as error:
             findings, answer = Findings(kept, [], False, str(error)), str(error)
         search.findings.append(findings)

@@ -1,0 +1,17 @@
+{
+ "clock": "clk",
+ "clocks_per_step": 4,
+ "pulses": ["press"],
+ "reset": "!reset_n",
+ "counts": {
+  "writes": "press && write && !full",
+  "reads": "press && !write && !empty"
+ },
+ "lists": {
+  "entries": {"at": "writes", "word": "data_in"}
+ },
+ "rules": [
+  {"then": {"full": "writes - reads == 8", "empty": "writes == reads"}},
+  {"when": "reads != 0 && !full", "then": {"data_out": "entries[reads - 1]"}}
+ ]
+}

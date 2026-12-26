@@ -372,7 +372,8 @@ class Facts(unittest.TestCase):
     def test_says_where_a_fact_is_false(self):
         step, why = false_in("(k : ℕ) → k < writes past → s.mem (k % 4) ≡ entries past k", self.RUN)
         self.assertEqual(step, 1)
-        for part in ("for k = 0", "s.mem (k % 4) is ?", "69 is at address 1, not at 0", "s.mem has the words ?, 69, 56, 94",
+        for part in ("for k = 0", "s.mem (k % 4) is ?", "69 is at address 1, not at 0", "There writes past is 3 and reads past is 1",
+                     "s.mem has the words ?, 69, 56, 94",
                      "the right words are at address 1 for k = 0, 2 for k = 1, 3 for k = 2"):
             self.assertIn(part, why)
 
@@ -428,13 +429,14 @@ class ProofsOfCircuits(unittest.TestCase):
             return invariant.find_facts(model, invariant.Induction(contract, circuit), source, tester, len(answers)), model
 
     def test_the_saved_facts_are_proven(self):
-        for saved in sorted(DESIGNS.glob("*/facts.antt")):
-            circuit = next(path for path in (saved.with_name("fixed.sv"), saved.with_name(f"{saved.parent.name}.sv")) if path.exists())
-            source = circuit.read_text()
-            contract = load_contract(saved.with_name("contract.json"), source)
-            with self.subTest(saved.parent.name):
+        for circuit, rules, facts in (("fifo8/fifo8.sv", "fifo8/contract.json", "fifo8/facts.antt"),
+                                      ("lab9Queue/fixed.sv", "lab9Queue/contract.json", "lab9Queue/facts.antt"),
+                                      ("lab9Queue/lab9Queue.sv", "lab9Queue/reads.json", "lab9Queue/reads.antt")):
+            source = (DESIGNS / circuit).read_text()
+            contract = load_contract(DESIGNS / rules, source)
+            with self.subTest(circuit):
                 induction = invariant.Induction(contract, Circuit(source, contract.name, contract.clock))
-                findings = induction.settle(invariant.facts_in(saved.read_text()))
+                findings = induction.settle(invariant.facts_in((DESIGNS / facts).read_text()))
                 self.assertTrue(findings.proven)
                 self.assertEqual(findings.refused, [])
 

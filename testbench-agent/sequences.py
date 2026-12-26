@@ -154,8 +154,10 @@ class Tester:
 
     def last(self, steps: list[Step]) -> str:
         """What the ports show and the registers hold before the last step of a sequence."""
-        ports, inside = self._shown(steps, self.run([steps], "+show")[1])[-1]
-        return ", ".join(f"{name} is {value}" for name, value in (ports | inside).items() if " " not in name)
+        shown = self._shown(steps, self.run([steps], "+show")[1])[1:]
+        (ports, inside), (counts, _) = shown[-1], history(self.contract, [moment for moment, _ in shown])[-1]
+        values = ", ".join(f"{name} is {value}" for name, value in (ports | counts | inside).items() if " " not in name)
+        return f"{values}.{left_open(self.contract, ports, counts)}"
 
     def shortest(self, steps: list[Step]) -> Failure:
         """Leaves out steps and sets inputs to 0, in ever smaller parts, for as long as an output is still wrong at the end."""
@@ -240,6 +242,9 @@ class Example:
                 registers[name] = value
         return State(counts, lists, registers, memories)
 
+    def left_open(self, step: int) -> str:
+        return left_open(self.contract, self.first[step - 1][0], self.states()[0][step - 1].counts)
+
     def text(self) -> str:
         """The run as a table. A ? is a value that the reset leaves open."""
         contract, rows, before = self.contract, [], history(self.contract, [moment for moment, _ in self.first])
@@ -275,12 +280,24 @@ def history(contract: ClockedContract, moments: list[dict]) -> list[tuple[dict, 
     return found
 
 
+def told(contract: ClockedContract, moment: dict, counts: dict) -> set[str]:
+    """The outputs that the contract has a rule for at one moment."""
+    return {name for rule in contract.rules if evaluate(rule.when, moment | counts, contract.ports) for name in rule.then}
+
+
+def left_open(contract: ClockedContract, moment: dict, counts: dict) -> str:
+    """Says which outputs can be anything at one moment, and why."""
+    return "".join(f" At that {contract.moment} {port.name} can be anything, because the contract only has a rule for it when "
+                   + " or when ".join(rule["when"] for rule in contract.written if port.name in rule["then"]) + "."
+                   for port in contract.outputs if port.name not in told(contract, moment, counts))
+
+
 def table(contract: ClockedContract, failure: Failure) -> str:
     """A failing sequence as a table. Equal steps share a line, and a dash is an output that is free."""
     groups = []
     for number, (moment, (counts, _)) in enumerate(zip(failure.moments, history(contract, failure.moments)), 1):
-        told = {name for rule in contract.rules if evaluate(rule.when, moment | counts, contract.ports) for name in rule.then}
-        cells = [moment[port.name] if port in contract.inputs or port.name in told else "-" for port in contract.inputs + contract.outputs]
+        fixed = {port.name for port in contract.inputs} | told(contract, moment, counts)
+        cells = [moment[port.name] if port.name in fixed else "-" for port in contract.inputs + contract.outputs]
         if groups and groups[-1][1] == cells and number < len(failure.moments):
             groups[-1][0][1] = number
         else:

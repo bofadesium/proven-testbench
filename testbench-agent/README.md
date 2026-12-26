@@ -39,6 +39,30 @@ fixed.sv: all 32,768 cases pass
 
 0 - 1 is -1, which fits in 6 bits, but the circuit lights the overflow light.
 
+`designs/lab9Queue` has the memory of the same calculator, which stores up to eight entries and reads them again in order.
+The digits have to keep the entry that was read last, but when the memory gets full, they jump to the newest one.
+
+```
+$ python3 agent.py designs/lab9Queue/lab9Queue.sv designs/lab9Queue/fixed.sv --contract designs/lab9Queue/contract.json
+...
+lab9Queue.sv: 1,273 of 2,000 random sequences fail. This is the shortest one that was found:
+step  write  press  data_in  data_out  full  empty
+   1      1      1        1         -     0      1
+   2      1      1        0         -     0      0
+   3      0      1        0         -     0      0
+4-10      1      1        0         1     0      0
+  11      0      0        0         0     1      0
+At step 11, data_out has to be 1.
+
+fixed.sv: all 2,000 random sequences of 100 steps pass
+AnTT's copy of the circuit does the same as the simulation
+answer 1: 7 facts proven, 1 false in a simulation, 1 without a proof
+answer 2: 9 facts proven, and the outputs are right
+fixed.sv: proven right for every sequence of inputs, from the 9 facts that nvidia/Nemotron-3.5-Super-VL found for $0.013
+```
+
+[Its page](designs/lab9Queue/README.md) has the steps that show this bug on a DE2-115 board.
+
 `designs/fifo8` has a queue of eight bytes, and a version of it that drops its bytes after 256 clock edges without a read.
 The random test never waits that long.
 
@@ -83,8 +107,8 @@ python3 agent.py designs/fifo8/fifo8.sv --contract designs/fifo8/contract.json -
 ```
 
 To let Nemotron do the work, put `NEBIUS_API_KEY=...` in a file named `.env`, with a key from
-[Token Factory](https://tokenfactory.nebius.com). Then run the examples above. The first takes about a minute and costs about
-4 cents, and the second takes about a minute and costs about 1 cent.
+[Token Factory](https://tokenfactory.nebius.com). Then run the examples above. Each takes one to two minutes. The first
+costs about 4 cents, and the others 1 to 3 cents.
 
 ## Use it for your own circuit
 
@@ -145,8 +169,10 @@ Measured on 2026-12-26 with `nvidia/Nemotron-3.5-Super-VL`:
 | Random test of the queue with ten planted bugs | Finds nine. Its shortest failing sequences have 1 to 18 clock edges |
 | Finding the tenth bug, which needs 257 clock edges | Nemotron finds it in 5 of 5 runs, and the simulation confirms it |
 | Proving the correct queue | 5 of 5 runs, for less than 1 cent each |
+| Random test of the calculator's memory with its own bug and seven planted ones | Finds all eight. Its shortest failing sequences have 1 to 31 steps |
+| Proving the corrected memory | 5 of 5 runs, for 1 to 3 cents each |
 
-`compare.py` makes the last four measurements. For the circuits with a table, it also asks Nemotron for ordinary answer keys
+`compare.py` makes the last six measurements. For the circuits with a table, it also asks Nemotron for ordinary answer keys
 as a baseline: Python programs written straight from the same picture. 29 of 30 such keys for the simple circuits were
 right. For the LS181 four of five were wrong and would have reported a correct circuit as broken, and the fifth program
 crashed.
