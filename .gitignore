@@ -1,0 +1,17 @@
+# Keys and local settings
+.env
+.env.*
+!.env.example
+user.bazelrc
+
+# Python
+.venv/
+__pycache__/
+
+# Written by the testbench agent
+testbench-agent/results/
+testbench-agent/build/
+testbench-agent/rattle/bazel-*
+testbench-agent/rattle/*/src/lib.rt
+testbench-agent/rattle/*/specs/
+testbench-agent/rattle/*/proofs/

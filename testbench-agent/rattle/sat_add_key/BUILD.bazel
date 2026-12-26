@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "sat_add_key",
+    deps = [
+        "//sat_add",
+        "@rattle//library/std",
+    ],
+)

@@ -1,0 +1,5 @@
+from RattleGenerated.Prelude use ℕ, min, ◌+◌
+
+-- The sum, held at 255.
+abbrev pub saturated : ℕ → ℕ → ℕ
+saturated a b = min (a + b) 255

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask about an image</title>
+<style>
+  :root { color-scheme: light dark; --line: #8886; --accent: #4b7a00; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #9bd63c; } }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  .muted { opacity: .75; font-size: .875rem; margin: 0 0 24px; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+  label { display: block; font-weight: 600; margin: 16px 0 4px; }
+  label.inline { font-weight: 400; }
+  input[type=file], textarea { width: 100%; box-sizing: border-box; font: inherit; }
+  textarea { padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+  input[type=number] { width: 5em; font: inherit; }
+  button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; }
+  button[type=submit] { margin-top: 16px; font-weight: 600; border: 2px solid var(--accent); }
+  #preview { display: block; max-width: 100%; max-height: 320px; margin-top: 12px; border: 1px solid var(--line); }
+  [hidden] { display: none !important; }
+  #answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; border-left: 3px solid var(--accent); padding-left: 12px; }
+  h2 { font-size: 1rem; margin: 16px 0 4px; }
+</style>
+</head>
+<body>
+<h1>Ask about an image</h1>
+<p class="muted">{{ model }} on Nebius Token Factory</p>
+<main>
+  <form id="form">
+    <label for="file">Image or PDF</label>
+    <input type="file" id="file" name="file" accept="image/*,application/pdf" required>
+    <p><button type="button" id="sample">Use the sample receipt</button></p>
+    <img id="preview" alt="Preview of the chosen image" hidden>
+    <div id="pageRow" hidden>
+      <label for="page">PDF page</label>
+      <input type="number" id="page" name="page" value="1" min="1">
+    </div>
+    <label for="question">Question</label>
+    <textarea id="question" name="question" rows="3" required></textarea>
+    <label class="inline"><input type="checkbox" name="thinking" checked> Let the model think first (slower, uses more tokens)</label>
+    <button type="submit" id="submit">Ask</button>
+  </form>
+  <section aria-live="polite">
+    <p id="status">The answer will appear here.</p>
+    <div id="result" hidden>
+      <h2>Answer</h2><div id="answer"></div>
+      <div id="tools" hidden><h2>Tool calls</h2><pre id="toolText"></pre></div>
+      <h2>Usage</h2><div id="usage"></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+function showFile() {
+  const file = $("file").files[0];
+  const isPdf = !!file && file.type === "application/pdf";
+  $("pageRow").hidden = !isPdf;
+  $("preview").hidden = !file || isPdf;
+  URL.revokeObjectURL($("preview").src);
+  if (file && !isPdf) $("preview").src = URL.createObjectURL(file);
+}
+$("file").addEventListener("change", () => { $("page").value = 1; showFile(); });
+
+$("sample").addEventListener("click", async () => {
+  const blob = await (await fetch("/samples/receipt.png")).blob();
+  const files = new DataTransfer();
+  files.items.add(new File([blob], "receipt.png", { type: "image/png" }));
+  $("file").files = files.files;
+  $("question").value = "Do the item prices add up to the printed total?";
+  showFile();
+});
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("submit").disabled = true;
+  $("result").hidden = true;
+  $("status").hidden = false;
+  $("status").textContent = "Asking the model…";
+  try {
+    const response = await fetch("/ask", { method: "POST", body: new FormData($("form")) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    $("answer").textContent = data.answer;
+    $("tools").hidden = !data.tool_calls.length;
+    $("toolText").textContent = data.tool_calls
+      .map(call => `${call.name}(${call.arguments})\n→ ${JSON.stringify(call.result)}`).join("\n\n");
+    $("usage").textContent = `${data.usage.input_tokens} tokens in, ${data.usage.output_tokens} out, about $${data.cost_usd.toFixed(5)}`;
+    $("status").hidden = true;
+    $("result").hidden = false;
+  } catch (error) {
+    $("status").textContent = error.message || "Something went wrong.";
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
