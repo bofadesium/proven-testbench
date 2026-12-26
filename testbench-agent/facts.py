@@ -218,9 +218,10 @@ def false_in(fact: str, runs: list[list[State]]) -> tuple[int, str] | None:
         for number, states in enumerate(zip(*runs), 1):
             for state in states:
                 if not value(e, state, {}):
-                    says, words, at = [mistake(e, [state, *states], {})], dict.fromkeys(words_in(e, states)), places(e, runs)
-                    if words:
-                        says.append("There " + " and ".join(words))
+                    says, at = [mistake(e, [state, *states], {})], places(e, runs)
+                    there = [f"{name} past is {count}" for name, count in state.counts.items()] + words_in(e, states)
+                    if there:
+                        says.append("There " + " and ".join(dict.fromkeys(there)))
                     if len(at) > 1:
                         says.append("In the whole run the right words are at address "
                                     + ", ".join(f"{at[k]} for {e[2]} = {k}" for k in sorted(at)[:SHOWN]))

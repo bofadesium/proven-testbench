@@ -1,0 +1,9 @@
+[
+  {"name": "A store while the memory is full overwrites the oldest entry", "edits": [["if(wr_en && btn && !FIFO_full)", "if(wr_en && btn)"]]},
+  {"name": "A read while the memory is empty moves the pointer", "edits": [["if(!wr_en && btn && !FIFO_empty)", "if(!wr_en && btn)"]]},
+  {"name": "The full light looks only at the low bits of the pointers", "edits": [["(addr_equal && !MSB_match)", "addr_equal"]]},
+  {"name": "The empty light looks only at the low bits of the pointers", "edits": [["(addr_equal && MSB_match)", "addr_equal"]]},
+  {"name": "A reset doesn't clear the read pointer", "edits": [["\t\t\ttemp_r <= 4'b0000;\n", ""]]},
+  {"name": "The read pointer goes back to 0 one entry early", "edits": [["temp_r <= temp_r + 4'd1", "temp_r <= temp_r == 4'd14 ? 4'd0 : temp_r + 4'd1"]]},
+  {"name": "The top bit of the data is stuck at 0 in the last word", "edits": [["mem[w_addr[2:0]] <= data_IN", "mem[w_addr[2:0]] <= {data_IN[14] && w_addr[2:0] != 3'd7, data_IN[13:0]}"]]}
+]
