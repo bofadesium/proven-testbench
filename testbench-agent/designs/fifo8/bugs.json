@@ -1,0 +1,12 @@
+[
+  {"name": "A write while the queue is full overwrites the oldest byte", "edits": [["if (wr_en && !full) mem", "if (wr_en) mem"]]},
+  {"name": "A read while the queue is empty moves the pointer", "edits": [["if (rd_en && !empty)", "if (rd_en)"]]},
+  {"name": "The queue is full with seven bytes", "edits": [["wr_ptr[2:0] == rd_ptr[2:0] && wr_ptr[3] != rd_ptr[3]", "wr_ptr - rd_ptr == 4'd7 || wr_ptr - rd_ptr == 4'd8"]]},
+  {"name": "Full looks only at the low bits of the pointers", "edits": [["wr_ptr[2:0] == rd_ptr[2:0] && wr_ptr[3] != rd_ptr[3]", "wr_ptr[2:0] == rd_ptr[2:0]"]]},
+  {"name": "A write is lost if a byte is read at the same time", "edits": [["if (wr_en && !full)  wr_ptr", "if (wr_en && !full && !rd_en)  wr_ptr"]]},
+  {"name": "A full queue takes a write if a byte is read at the same time", "edits": [["if (wr_en && !full) mem", "if (wr_en && (!full || rd_en)) mem"], ["if (wr_en && !full)  wr_ptr", "if (wr_en && (!full || rd_en))  wr_ptr"]]},
+  {"name": "A reset doesn't clear the read pointer", "edits": [["            rd_ptr <= '0;\n", ""]]},
+  {"name": "The read pointer skips a byte when it wraps around", "edits": [["rd_ptr <= rd_ptr + 1'b1", "rd_ptr <= rd_ptr == 4'd15 ? 4'd1 : rd_ptr + 1'b1"]]},
+  {"name": "The top bit of the data is stuck at 0 in the last word", "edits": [["mem[wr_ptr[2:0]] <= wr_data", "mem[wr_ptr[2:0]] <= {wr_data[7] && wr_ptr[2:0] != 3'd7, wr_data[6:0]}"]]},
+  {"name": "The queue drops its bytes after 256 clock edges without a read", "edits": [["    logic [3:0] wr_ptr, rd_ptr;", "    logic [7:0] idle;            // clock edges since the last read\n    logic [3:0] wr_ptr, rd_ptr;"], ["            rd_ptr <= '0;\n", "            rd_ptr <= '0;\n            idle   <= '0;\n"], ["            if (rd_en && !empty) rd_ptr <= rd_ptr + 1'b1;\n", "            if (rd_en && !empty) rd_ptr <= rd_ptr + 1'b1;\n            else if (idle == 8'd255) rd_ptr <= wr_ptr;\n            idle <= rd_en ? '0 : idle + 1'b1;\n"]]}
+]

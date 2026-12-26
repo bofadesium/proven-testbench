@@ -1,16 +1,24 @@
-"""Compares answer keys on circuits with planted bugs: the proven key against ordinary keys that Nemotron writes."""
+"""Measures what the agent finds on circuits with planted bugs.
+
+For a circuit with a table, it compares the proven answer key with ordinary keys that Nemotron writes. For a circuit with
+memory, it counts what the random test finds, and what Nemotron makes of the versions that pass that test.
+"""
 import argparse
 import json
+import tempfile
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import antt
 from agent import load_contract
 from bugs import versions_of
+from invariant import Induction, find_facts
+from netlist import Circuit
 from plain_key import NoKey, write_key
 from rules import read_ports
+from sequences import Tester
 from simulate import responses
 from token_factory import MODEL, Nemotron
 from write_model import check
@@ -72,6 +80,48 @@ def compare(folder: Path, runs: int) -> dict:
             "ordinary": [record for _, record in answers], "vote": asdict(score(vote, good, buggy)) if vote else None}
 
 
+def converse(job: tuple[Path, str]) -> dict:
+    """Has Nemotron prove a circuit with memory right or wrong. Every process has a build folder of its own."""
+    folder, source = job
+    contract = load_contract(folder / "contract.json", source)
+    circuit = Circuit(source, contract.name, contract.clock)
+    with tempfile.TemporaryDirectory() as build, Tester(contract, source, circuit.inside()) as tester:
+        antt.BUILD = Path(build)
+        return find_facts(Nemotron(), Induction(contract, circuit), source, tester).to_json()
+
+
+def compare_sequences(folder: Path, runs: int) -> dict:
+    """Runs the random test on every version of a circuit with memory, and asks Nemotron about those that pass."""
+    source, buggy = versions_of(folder)
+    contract, versions = load_contract(folder / "contract.json", source), {"correct": source} | buggy
+    steps = {}
+    for name, text in versions.items():
+        with Tester(contract, text) as tester:
+            failure = tester.test().failure
+            steps[name] = failure and len(failure.steps)
+    passed = [name for name in versions if not steps[name]]
+    with ProcessPoolExecutor(4) as pool:
+        answers = list(pool.map(converse, [(folder, versions[name]) for name in passed for _ in range(runs)]))
+    return {"circuit": contract.name, "model": MODEL, "steps": steps,
+            "conversations": {name: answers[number * runs:(number + 1) * runs] for number, name in enumerate(passed)}}
+
+
+def summary_of_sequences(results: list[dict]) -> str:
+    def line(result):
+        bugs = [name for name in result["steps"] if name != "correct"]
+        found = [name for name in bugs if result["steps"][name]]
+        answers = {name: [bool(run["failure"]) for run in runs] for name, runs in result["conversations"].items()}
+        others = "; ".join(f"{name}: {sum(answers[name])} of {len(answers[name])} runs" for name in bugs if name in answers)
+        proofs = [run["proven"] for run in result["conversations"].get("correct", [])]
+        costs = [run["cost_usd"] for runs in result["conversations"].values() for run in runs]
+        return (f"| {result['circuit']} | {len(bugs)} | {len(found)}, in {min(result['steps'][name] for name in found)} to "
+                f"{max(result['steps'][name] for name in found)} steps | {others or 'none left'} | {sum(proofs)} of {len(proofs)} runs | "
+                f"${sum(costs) / max(len(costs), 1):.3f} |")
+
+    return "\n".join(["| Circuit | Bugs | Found by the random test | Found by Nemotron | Proof of the correct circuit | "
+                      "Cost of a run |", "|---|---|---|---|---|---|", *map(line, results)])
+
+
 def summary(results: list[dict]) -> str:
     """One line for each circuit. A key counts as wrong if any of its entries is."""
     def line(result):
@@ -88,16 +138,23 @@ def summary(results: list[dict]) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("designs", nargs="*", help="folders in designs/, all of them if none is given")
-    parser.add_argument("--runs", type=int, default=5, help="how many ordinary keys to ask for")
+    parser.add_argument("--runs", type=int, default=5, help="how many ordinary keys, or conversations about a circuit, to ask for")
     args = parser.parse_args()
-    names = args.designs or sorted(path.parent.name for path in (HERE / "designs").glob("*/bugs.json"))
-    with ThreadPoolExecutor(3) as pool:  # each one builds a simulation, which takes a processor core and memory
-        results = list(pool.map(lambda name: compare(HERE / "designs" / name, args.runs), names))
+    folders = [HERE / "designs" / name for name in args.designs] or sorted(path.parent for path in (HERE / "designs").glob("*/bugs.json"))
+    with_table = [folder for folder in folders if (folder / "table.png").exists()]
     (HERE / "results").mkdir(exist_ok=True)
-    (HERE / "results/compare.json").write_text(json.dumps(results, indent=1, ensure_ascii=False) + "\n")
-    print(summary(results))
+    if with_table:
+        with ThreadPoolExecutor(3) as pool:  # each one builds a simulation, which takes a processor core and memory
+            results = list(pool.map(lambda folder: compare(folder, args.runs), with_table))
+        (HERE / "results/compare.json").write_text(json.dumps(results, indent=1, ensure_ascii=False) + "\n")
+        print(summary(results))
+    with_memory = [folder for folder in folders if folder not in with_table]
+    if with_memory:
+        results = [compare_sequences(folder, args.runs) for folder in with_memory]
+        (HERE / "results/compare_sequences.json").write_text(json.dumps(results, indent=1, ensure_ascii=False) + "\n")
+        print(summary_of_sequences(results))
 
 
 if __name__ == "__main__":

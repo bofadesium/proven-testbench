@@ -24,6 +24,7 @@ class RuleError(Exception):
 class Port:
     name: str
     bits: int
+    kind: str = "port"  # the contract of a circuit with memory also has names for a "count" and a "list"
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,11 @@ def parse(text: str, ports: dict[str, Port]) -> tuple:
             take("}")
             return ("join", *parts)
         if token[0] == "port":
+            if ports[token[1]].kind == "list":
+                take("[")
+                index = expression(0)
+                take("]")
+                return ("item", token[1], index)
             if tokens and tokens[0] == "[":
                 take()
                 high = low = constant()
@@ -127,7 +133,8 @@ def read_ports(source: str) -> tuple[str, list[Port], list[Port]]:
     source = re.sub(r"//.*|/\*.*?\*/", "", source)
     module = re.search(r"\bmodule\s+(\w+)\s*\((.*?)\)\s*;", source, re.S)
     if not module:
-        raise RuleError("there is no module with a list of ports")
+        raise RuleError("the module has parameters. Write fixed numbers instead" if re.search(r"\bmodule\s+\w+\s*#", source)
+                        else "there is no module with a list of ports")
     found, way, bits = {"input": [], "output": []}, None, 1
     for item in module[2].split(","):
         port = re.fullmatch(r"\s*(input|output)?\s*((?:logic|wire|reg)\b)?\s*(?:\[\s*(\d+)\s*:\s*0\s*\])?\s*(\w+)\s*", item)
@@ -145,7 +152,7 @@ def width(e: tuple, ports: dict[str, Port]) -> int:
     kind = e[0]
     if kind == "number":
         return e[2]
-    if kind == "port":
+    if kind in ("port", "item"):
         return ports[e[1]].bits
     if kind == "bits":
         return e[2] - e[3] + 1
@@ -231,6 +238,8 @@ def check(e: tuple, ports: dict[str, Port], kept: int = 0, context: int = 0) -> 
     kept = kept or context
     if kind in ("number", "port", "bits"):
         return
+    if kind == "item":
+        return check(e[2], ports)
     if kind == "~" and width(e[1], ports) < kept and not is_signed(e[1]):
         raise RuleError(f"~ would invert {kept} bits here, because SystemVerilog first extends its operand of "
                         f"{width(e[1], ports)} with zeros. Use ! for a single bit, and sized numbers such as 4'd5")
@@ -241,8 +250,10 @@ def check(e: tuple, ports: dict[str, Port], kept: int = 0, context: int = 0) -> 
                             "Write $signed(...) around every operand")
     if kind in COMPARISONS:
         wide, sign = max(width(part, ports) for part in e[1:]), is_signed(e[1]) and is_signed(e[2])
-        for part in e[1:]:
-            low, high = bounds(part, ports, wide)
+        (a, b), (c, d) = (bounds(part, ports, wide) for part in e[1:])
+        for low, high in ((a, b), (c, d)):
+            if kind in ("==", "!=") and max(b - c, d - a) < 2 ** wide:
+                break  # the sides are too close for different values to look the same once they are cut to the width
             if low < (-2 ** (wide - 1) if sign else 0) or high >= 2 ** (wide - 1 if sign else wide):
                 raise RuleError(f"one side of {kind} can be from {low} to {high}, which doesn't fit in the {wide} "
                                 f"{'signed' if sign else 'unsigned'} bits that SystemVerilog compares. Compare with a "
@@ -287,6 +298,8 @@ def bounds(e: tuple, ports: dict[str, Port], context: int) -> tuple[int, int]:
     if kind == "<<" and e[2][0] == "number":
         low, high = bounds(e[1], ports, context)
         return low << e[2][1], high << e[2][1]
+    if kind == "port" and ports[e[1]].kind == "count":
+        return 0, 2 ** 31 - 1  # it is written as a word of 32 bits, but no test gets that far
     return 0, 2 ** (context if kind in ("~", "<<") else width(e, ports)) - 1
 
 

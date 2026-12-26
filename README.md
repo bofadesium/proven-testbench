@@ -1,7 +1,9 @@
 # Proven testbench
 
-An agent that tests a SystemVerilog circuit against the function table in its datasheet, with an answer key that is
-proved, not just generated.
+An agent that tests a SystemVerilog circuit against a contract that you approve, and backs its answers with a proof or a
+simulation.
+
+**Circuits without memory**, such as a decoder or an ALU. The contract is the function table in the datasheet.
 
 1. NVIDIA Nemotron 3.5 Super VL, on [Nebius Token Factory](https://tokenfactory.nebius.com), copies the table from a
    picture, and you approve the copy.
@@ -9,7 +11,13 @@ proved, not just generated.
    only with a proof that it follows the approved table.
 3. Verilator compares the circuit with the proven answer key on every input.
 
-The proof covers only what the table says, so a person still has to check the table.
+**Circuits with memory**, such as a queue. You write a short contract.
+
+1. Verilator runs the circuit on random sequences of inputs.
+2. If they all pass, Nemotron has to give either facts from which the proof checker proves the circuit right for every
+   sequence, or a sequence that breaks it, which the simulation has to confirm.
+
+A proof covers only what the contract says, so a person still has to check the contract.
 
 **[Set up and run the agent](testbench-agent/README.md)**. That page also has the measured results and the limits.
 
@@ -17,7 +25,7 @@ The proof covers only what the table says, so a person still has to check the ta
 
 | Folder | What it has |
 |---|---|
-| [`testbench-agent/`](testbench-agent/) | The agent, eight circuits with planted bugs, and two DE2-115 board projects that have not been compiled in Quartus yet |
+| [`testbench-agent/`](testbench-agent/) | The agent, example circuits with contracts and bugs, and two DE2-115 board projects that have not been compiled in Quartus yet |
 | `nemotron-starter/` | A small web app that asks Nemotron about an image or PDF page, with one example tool |
 
 ## Get a key
@@ -57,7 +65,7 @@ the items add up to 31.25, and it says 33.25. A question about it cost about $0.
 
 ## Tests
 
-Neither set needs a key. Set up each folder first. Without the proof checker, 6 of the agent's 33 tests are skipped.
+Neither set needs a key. Set up each folder first. Without the proof checker, some of the agent's tests are skipped.
 
 ```sh
 (cd testbench-agent && .venv/bin/python -m unittest)

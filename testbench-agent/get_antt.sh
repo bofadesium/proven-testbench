@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts AnTT, the proof checker of Anthropic's Rattle language, in tools/antt.
 #
-#   ./get_antt.sh               downloads Rattle's source code and builds AnTT, in about 17 minutes on 4 cores
+#   ./get_antt.sh               downloads Rattle's source code and builds AnTT, in about 20 minutes on 4 cores
 #   ./get_antt.sh ~/rattle      uses a copy of Rattle that you already have, and builds AnTT only if it isn't there yet
 #
 # To build, it needs git and Rust (https://rustup.rs).

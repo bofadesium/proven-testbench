@@ -1,6 +1,7 @@
 """Checks the agent's own logic, without calling a model: python3 -m unittest"""
 import json
 import random
+import re
 import shutil
 import tempfile
 import unittest
@@ -9,12 +10,17 @@ from types import SimpleNamespace
 from unittest import mock
 
 import antt
+import invariant
 import read_table
 import write_model
 from agent import load_contract
 from bugs import Bug, versions_of
+from clocked import ClockedContract
 from compare import score
+from facts import State, false_in
+from netlist import Circuit, NetlistError
 from rules import Contract, Port, RuleError, evaluate, parse, read_ports
+from sequences import Tester, history, table
 from simulate import responses, simulate, verilator
 from table import Table, merge
 
@@ -69,6 +75,12 @@ def expression(choose: random.Random, depth: int) -> str:
     if sign in ("<<", ">>"):
         return f"({expression(choose, depth - 1)} {sign} {choose.choice('123')})"
     return f"({expression(choose, depth - 1)} {sign} {expression(choose, depth - 1)})"
+
+
+def queue(change=lambda source: source) -> tuple[ClockedContract, str]:
+    """The queue of eight bytes with its contract, and its source after a change."""
+    source = (DESIGNS / "fifo8/fifo8.sv").read_text()
+    return load_contract(DESIGNS / "fifo8/contract.json", source), change(source)
 
 
 class Scripted:
@@ -141,6 +153,8 @@ class Ports(unittest.TestCase):
         for ports in ("a, b", "input logic [N-1:0] a", "input logic [3:0] a [2]"):
             with self.assertRaises(RuleError):
                 read_ports(f"module m({ports}); endmodule")
+        with self.assertRaisesRegex(RuleError, "parameters"):
+            read_ports("module m #(parameter N = 4) (input logic [3:0] a); endmodule")
 
 
 class Tables(unittest.TestCase):
@@ -312,12 +326,9 @@ model a b = ((a + b) % 16, over a b)"""
                             f"({value >> 1}, {'true' if value & 1 else 'false'})")
                     text += f"\n{name}-{number}-{index} : {says}{' → ⊥' if name == 'wrong' else ''}\n"
                     text += f"{name}-{number}-{index}{' bad' if name == 'wrong' else ''} = grind\n"
-        folder = antt.write_project(self.ADDER, antt.imports(text) + "\n" + text)
-        (folder / "src/Check.antt").unlink()
-        (folder / "src/Lib.antt").write_text("pub mod Words\npub mod Contract\npub mod Model\n")
-        checked = antt.run(folder, "check", "src")
-        self.assertIn("src/Model.antt: 220 declaration(s) admitted, 0 rejected, 0 with holes",
-                      checked.stdout + checked.stderr)
+        verdict = antt.check_project("mix", {"Rules": antt.imports(text) + "\n" + text})
+        self.assertTrue(verdict.proven)
+        self.assertIn("src/Rules.antt: 220 declaration(s) admitted, 0 rejected, 0 with holes", verdict.output)
 
     def test_knows_the_width_of_bit_operations(self):
         contract = Contract("logic", [Port("a", 6), Port("b", 6)], [Port("y", 6)],
@@ -326,12 +337,182 @@ model a b = ((a + b) % 16, over a b)"""
         self.assertTrue(write_model.check(contract, model).proven)
 
 
+class ContractsWithMemory(unittest.TestCase):
+    def test_counts_and_lists(self):
+        contract, _ = queue()
+        moments = [{"wr_en": 1, "wr_data": 7, "rd_en": 0, "full": 0, "empty": 1}, {"wr_en": 1, "wr_data": 8, "rd_en": 1, "full": 0, "empty": 0},
+                   {"wr_en": 1, "wr_data": 9, "rd_en": 0, "full": 1, "empty": 0}, {"wr_en": 0, "wr_data": 1, "rd_en": 1, "full": 0, "empty": 0}]
+        self.assertEqual(history(contract, moments), [
+            ({"writes": 0, "reads": 0}, {"written": []}), ({"writes": 1, "reads": 0}, {"written": [7]}),
+            ({"writes": 2, "reads": 1}, {"written": [7, 8]}), ({"writes": 2, "reads": 1}, {"written": [7, 8]})])
+
+    def test_refuses_what_it_cannot_use(self):
+        source = (DESIGNS / "fifo8/fifo8.sv").read_text()
+        right = json.loads((DESIGNS / "fifo8/contract.json").read_text())
+        for part, value in (("clock", "ck"), ("reset", "wr_data"), ("counts", {"full": "wr_en"}), ("counts", {"writes": "wr_en + x"}),
+                            ("lists", {"written": {"at": "clk", "word": "wr_data"}}), ("rules", right["rules"][:1])):
+            with self.subTest(part), self.assertRaises(RuleError):
+                ClockedContract(source, right | {part: value})
+
+    def test_says_what_a_person_approves(self):
+        self.assertIn("| `rd_data` | `written[reads]` when `!empty`, otherwise anything |", queue()[0].markdown())
+
+
+class Facts(unittest.TestCase):
+    RUN = [[State({"writes": 3, "reads": 1}, {"entries": [69, 56, 94]}, {"count": 3, "en": 0}, {"mem": [garbage, 69, 56, 94]})]
+           for garbage in (5, 7)]  # two simulations, which differ in a word that was never written
+
+    def test_true_facts(self):
+        for fact in ("s.count ≡ writes past % 16", "s.en ≡ false", "reads past ≤ writes past × writes past ≤ reads past + 8",
+                     "(k : ℕ) → reads past ≤ k → k < writes past → s.mem ((k + 1) % 4) ≡ entries past k",
+                     "reads past - 5 ≡ 0", "2 + 3 * 4 ≡ 14", "(s.en ≡ true) ↔ (writes past ≡ 4)", "s.en ≡ true ⊎ eqb (reads past) 1 ≡ true"):
+            with self.subTest(fact):
+                self.assertIsNone(false_in(fact, self.RUN))
+
+    def test_says_where_a_fact_is_false(self):
+        step, why = false_in("(k : ℕ) → k < writes past → s.mem (k % 4) ≡ entries past k", self.RUN)
+        self.assertEqual(step, 1)
+        for part in ("for k = 0", "s.mem (k % 4) is ?", "69 is at address 1, not at 0", "s.mem has the words ?, 69, 56, 94",
+                     "the right words are at address 1 for k = 0, 2 for k = 1, 3 for k = 2"):
+            self.assertIn(part, why)
+
+    def test_leaves_the_rest_to_the_checker(self):
+        for fact in ("s.full ≡ true", "s.count ≡ 3 ≡ 4", "s.mem 9 ≡ 0", "s.count -> 0", "s.count ≡ 7 / 0"):
+            self.assertIsNone(false_in(fact, self.RUN))
+
+    def test_reads_an_answer(self):
+        answer = "```antt\nantt\nInvariant past s = (a ≡ b) × (c <\n  d)  -- a comment\n(k : ℕ) → k < 3 →\n  f k ≡ g k\na ≡ b\n```"
+        self.assertEqual(invariant.facts_of(answer), ["a ≡ b", "c < d", "(k : ℕ) → k < 3 → f k ≡ g k"])
+        with self.assertRaises(write_model.Rejected):
+            invariant.facts_of("a ≡ b")
+
+    def test_reads_a_sequence(self):
+        contract, _ = queue()
+        answer = '```json\n[{"times": 2, "inputs": {"wr_en": true, "wr_data": "0x1f", "rst": 0}}, {"times": 1, "inputs": {}}]\n```'
+        self.assertEqual(invariant.sequence_in(answer, contract), [(1, 31, 0)] * 2 + [(0, 0, 0)])
+        self.assertIsNone(invariant.sequence_in("```antt\na ≡ b\n```", contract))
+        for wrong in ('[{"times": 1, "inputs": {"wr_data": 256}}]', '[{"times": 1, "inputs": {"full": 1}}]', "[1]", "[]", "{",
+                      '[{"times": 1000000000, "inputs": {}}]'):
+            with self.subTest(wrong), self.assertRaises(write_model.Rejected):
+                invariant.sequence_in(f"```json\n{wrong}\n```", contract)
+
+
+@needs_verilator
+class Sequences(unittest.TestCase):
+    def test_finds_the_shortest_failure(self):
+        contract, source = queue(lambda source: source.replace("if (wr_en && !full) mem", "if (wr_en) mem"))
+        with Tester(contract, source) as tester:
+            result = tester.test(sequences=300)
+        self.assertEqual(len(result.failure.steps), 10)  # nine writes, of which the last one is too much, and a look
+        self.assertTrue(table(contract, result.failure).endswith("At edge 10, rd_data has to be 1."))
+
+    def test_a_correct_circuit_passes(self):
+        contract, source = queue()
+        with Tester(contract, source) as tester:
+            self.assertEqual(tester.test(sequences=300).failing, 0)
+
+
+@needs_antt
+@needs_verilator
+class ProofsOfCircuits(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        replaced = mock.patch.object(antt, "BUILD", Path(folder.name))
+        replaced.start()
+        self.addCleanup(replaced.stop)
+
+    def search(self, source, contract, *answers):
+        circuit, model = Circuit(source, contract.name, contract.clock), Scripted(*answers)
+        with Tester(contract, source, circuit.inside()) as tester:
+            return invariant.find_facts(model, invariant.Induction(contract, circuit), source, tester, len(answers)), model
+
+    def test_the_saved_facts_are_proven(self):
+        for saved in sorted(DESIGNS.glob("*/facts.antt")):
+            circuit = next(path for path in (saved.with_name("fixed.sv"), saved.with_name(f"{saved.parent.name}.sv")) if path.exists())
+            source = circuit.read_text()
+            contract = load_contract(saved.with_name("contract.json"), source)
+            with self.subTest(saved.parent.name):
+                induction = invariant.Induction(contract, Circuit(source, contract.name, contract.clock))
+                findings = induction.settle(invariant.facts_in(saved.read_text()))
+                self.assertTrue(findings.proven)
+                self.assertEqual(findings.refused, [])
+
+    def test_no_proof_for_a_buggy_circuit(self):
+        good, buggy = versions_of(DESIGNS / "fifo8")
+        contract, facts = queue()[0], invariant.facts_in((DESIGNS / "fifo8/facts.antt").read_text())
+        for name, source in buggy.items():
+            with self.subTest(name):
+                self.assertFalse(invariant.Induction(contract, Circuit(source, "fifo8", "clk")).settle(facts).proven)
+
+    def test_a_false_fact_goes_back_to_the_model(self):
+        contract, source = queue()
+        right = (DESIGNS / "fifo8/facts.antt").read_text()
+        search, model = self.search(source, contract, f"```antt\n{right.replace('k % 8', '(k + 1) % 8')}\n```", f"```antt\n{right}\n```")
+        self.assertTrue(search.proven)
+        self.assertEqual([len(findings.false) for findings in search.findings], [1, 0])
+        self.assertIn("false in the example run", model.sent[1][-1]["content"])
+
+    def test_a_simulation_has_to_confirm_a_failure(self):
+        contract, source = queue(lambda source: versions_of(DESIGNS / "fifo8")[1][
+            "The queue drops its bytes after 256 clock edges without a read"])
+        answers = [f'```json\n[{{"times": 1, "inputs": {{"wr_en": 1}}}}, {{"times": {times}, "inputs": {{}}}}]\n```' for times in (200, 300)]
+        search, model = self.search(source, contract, *answers)
+        for part in ("The outputs are right", "idle is 200"):
+            self.assertIn(part, model.sent[1][-1]["content"])
+        self.assertFalse(search.proven)
+        self.assertEqual(len(search.failure.steps), 257)
+
+    def test_the_translation_does_the_same_as_the_simulation(self):
+        """For a circuit with every operator. The comparison also has to notice a circuit that differs in one register."""
+        choose, names = random.Random(2), [f"r{number}" for number in range(24)]
+        lines = [f"{name} <= rst ? '0 : {expression(choose, 3)};" for name in names]
+        source = f"""module mix (
+            input logic clk,
+            input logic rst,
+            input logic [3:0] a,
+            input logic [3:0] b,
+            input logic c,
+            output logic [4:0] y
+        );
+            logic [4:0] {", ".join(names)};
+            assign y = {" ^ ".join(names)};
+            always_ff @(posedge clk) begin {" ".join(lines)} end
+        endmodule"""
+        contract = ClockedContract(source, {"clock": "clk", "reset": "rst", "rules": [{"then": {"y": "y"}}]})
+        circuit, other = (Circuit(text, "mix", "clk") for text in (source, source.replace("r7 <= rst ? '0", "r7 <= rst ? '1")))
+        with Tester(contract, source, circuit.inside()) as tester:
+            self.assertEqual(invariant.Induction(contract, circuit).compare(tester.example), "")
+            with self.assertRaises(NetlistError):
+                invariant.Induction(contract, other).compare(tester.example)
+
+    def test_an_undefined_value_may_be_anything(self):
+        """One that the queue never uses doesn't matter. One that the outputs show can't be compared or proven."""
+        facts = invariant.facts_in((DESIGNS / "fifo8/facts.antt").read_text())
+        for when, unused in (("empty", True), ("rd_ptr[2]", False)):
+            contract, source = queue(lambda source: source.replace("<= rd_ptr + 1'b1", f"<= {when} ? 'x : rd_ptr + 1'b1"))
+            circuit = Circuit(source, "fifo8", "clk")
+            induction = invariant.Induction(contract, circuit)
+            with self.subTest(when), Tester(contract, source, circuit.inside()) as tester:
+                self.assertEqual(circuit.unknowns, 1)
+                self.assertEqual(induction.compare(tester.example), "" if unused else "a value in the circuit is undefined")
+                self.assertEqual(induction.settle(facts).proven, unused)
+
+    def test_refuses_what_it_cannot_translate(self):
+        """Two always blocks that write to one memory, a latch, and a register at the other clock edge."""
+        for wrong in ("always_ff @(posedge clk) if (wr_en) mem[0] <= 0;", "logic x; always_latch if (wr_en) x = rd_en; assign empty = x;",
+                      "logic x; always_ff @(negedge clk) x <= rd_en; assign empty = x;"):
+            _, source = queue(lambda source: re.sub(r"assign empty .*", "", source).replace("endmodule", f"{wrong}\nendmodule"))
+            with self.subTest(wrong), self.assertRaises(NetlistError):
+                Circuit(source, "fifo8", "clk")
+
+
 class Bugs(unittest.TestCase):
     def test_each_edit_fits_one_place(self):
         for folder in DESIGNS.iterdir():
             if (folder / "bugs.json").exists():
                 good, buggy = versions_of(folder)
-                self.assertEqual(len(buggy), 7)
+                self.assertGreaterEqual(len(buggy), 7)
                 self.assertNotIn(good, buggy.values())
         with self.assertRaises(ValueError):
             Bug("two places", (("sel", "0"),)).plant(MODULE)

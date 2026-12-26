@@ -1,10 +1,16 @@
-"""Tests a SystemVerilog circuit against an answer key that is proven to follow its function table.
+"""Tests a SystemVerilog circuit against a contract that you approve, and proves what a test can't show.
 
-1. Nemotron copies the function table from a picture. It does so several times, and the copies are compared.
+A circuit without memory, from the function table in its datasheet:
+1. Nemotron copies the table from a picture. It does so several times, and the copies are compared.
 2. You check the table. It is the contract, and nothing after this step can change it.
 3. Nemotron writes a model of the circuit in AnTT, the proof language of Rattle. AnTT accepts it only with a proof that
    it meets the contract for every input.
 4. AnTT works out the answer key from the proven model, and Verilator compares the circuit with it for every input.
+
+A circuit with memory, from a contract that counts what happened since the reset:
+1. Verilator runs the circuit on random sequences of inputs. If one breaks the contract, you get the shortest one.
+2. If they all pass, Nemotron reads the circuit. It has to give either facts from which AnTT proves the circuit right for
+   every sequence of inputs, or a sequence on which Verilator shows that it is wrong.
 """
 import argparse
 import json
@@ -12,6 +18,10 @@ import re
 from pathlib import Path
 
 import antt
+import sequences
+from clocked import ClockedContract
+from invariant import Induction, facts_in, find_facts
+from netlist import Circuit, NetlistError
 from read_table import Reading, read_table
 from rules import Contract, RuleError, read_ports
 from simulate import simulate, testbench
@@ -22,10 +32,12 @@ from write_model import check, complaints, write_model
 HERE = Path(__file__).resolve().parent
 
 
-def load_contract(path: Path, source: str) -> Contract:
-    """Reads a contract that a person has approved: a copied table, or a list of rules."""
+def load_contract(path: Path, source: str) -> Contract | ClockedContract:
+    """Reads a contract that a person has approved: a copied table, a list of rules, or rules about a circuit with memory."""
     name, inputs, outputs = read_ports(source)
     data = json.loads(path.read_text())
+    if "clock" in data:
+        return ClockedContract(source, data)
     contract = (Contract(name, inputs, outputs, data["rules"]) if "rules" in data
                 else Table.from_json(name, inputs, outputs, data).contract())
     problem = contract.problem()
@@ -76,18 +88,72 @@ def proven_key(contract: Contract, saved: Path | None, attempts: int, out: Path)
     return antt.answer_key(contract)
 
 
+def renamed(path: Path, name: str) -> str:
+    """The circuit in a file. Every version of it gets the name that the testbench uses."""
+    return re.sub(r"\bmodule\s+\w+", f"module {name}", path.read_text(), count=1)
+
+
+def test_and_prove(contract: ClockedContract, path: Path, facts: Path | None, attempts: int, out: Path) -> None:
+    """Tests a circuit with memory on random sequences. If they pass, it looks for a proof about all sequences."""
+    source = renamed(path, contract.name)
+    try:
+        circuit, problem = Circuit(source, contract.name, contract.clock), None
+    except NetlistError as error:
+        circuit, problem = None, error
+    with sequences.Tester(contract, source, circuit.inside() if circuit else {}) as tester:
+        result = tester.test()
+        failure = result.failure
+        print(f"\n{path.name}: {result}" + (". This is the shortest one that was found:" if failure else ""))
+        if not failure and attempts:
+            try:
+                if problem:
+                    raise problem
+                failure = prove(Induction(contract, circuit), path, source, tester, facts, attempts, out)
+            except NetlistError as error:
+                print(f"{path.name}: no proof is possible, because {error}")
+        if failure:
+            print(sequences.table(contract, failure))
+            (out / f"{path.stem}-failure.txt").write_text("\n".join(tester.lines(failure.steps)) + "\n")
+
+
+def prove(induction: Induction, path: Path, source: str, tester: sequences.Tester, facts: Path | None, attempts: int,
+          out: Path) -> sequences.Failure | None:
+    """Has AnTT prove a circuit right, or returns the inputs by which Nemotron showed that it is wrong."""
+    reason = induction.compare(tester.example)
+    print("AnTT's copy of the circuit " + (f"can't be compared with the simulation, because {reason}" if reason else
+                                          "does the same as the simulation"))
+    if facts:
+        findings, origin = induction.settle(facts_in(facts.read_text())), f"in {facts.name}"
+    else:
+        search = find_facts(Nemotron(), induction, source, tester, attempts)
+        (out / f"{path.stem}-search.json").write_text(json.dumps(search.to_json(), indent=1, ensure_ascii=False) + "\n")
+        for number, findings in enumerate(search.findings, 1):
+            print(f"answer {number}: {findings}")
+        if search.failure:
+            print(f"{MODEL} found inputs that break the contract, for ${search.cost:.3f}. The simulation confirms it:")
+            return search.failure
+        findings, origin = search.findings[-1], f"that {MODEL} found for ${search.cost:.3f}"
+    if findings.proven:
+        (out / f"{path.stem}-facts.antt").write_text("\n".join(findings.kept) + "\n")
+        print(f"{path.name}: proven right for every sequence of inputs, from the {len(findings.kept)} facts {origin}")
+    else:
+        print(f"{path.name}: no proof was found, which doesn't have to mean that the circuit is wrong\n{findings.objection}")
+    return None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("circuit", type=Path, help="the .sv file of the circuit, with one port on each line")
-    parser.add_argument("others", type=Path, nargs="*", help="more versions of the circuit to test with the same key")
+    parser.add_argument("circuit", type=Path, help="the .sv file of the circuit")
+    parser.add_argument("others", type=Path, nargs="*", help="more versions of the circuit to test with the same contract")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--table", type=Path, help="a picture of the function table")
     source.add_argument("--contract", type=Path, help="a contract that you approved before, as a .json file")
     parser.add_argument("--yes", action="store_true", help="approve the copied table without asking")
     parser.add_argument("--copies", type=int, default=5, help="how many times to copy the table")
-    parser.add_argument("--attempts", type=int, default=5, help="how many models to try")
+    parser.add_argument("--attempts", type=int, default=5, help="how many times Nemotron may try to get a proof")
     parser.add_argument("--model", type=Path, help="check this saved model, an .antt file, instead of asking for one")
-    parser.add_argument("--unproven", action="store_true", help="skip the proof, and work the key out from the contract")
+    parser.add_argument("--facts", type=Path, help="the same for a circuit with memory: use the saved facts in this .antt file")
+    parser.add_argument("--unproven", action="store_true", help="test only, without a proof")
     args = parser.parse_args()
 
     text = args.circuit.read_text()
@@ -106,6 +172,13 @@ def main() -> None:
         raise SystemExit(f"There is no usable contract: {error}")
     if contract is None:
         return
+    if isinstance(contract, ClockedContract):
+        (out / "contract.md").write_text(contract.markdown())
+        (out / "testbench.sv").write_text(sequences.testbench(contract))
+        print(contract.markdown(), end="")
+        for circuit in [args.circuit, *args.others]:
+            test_and_prove(contract, circuit, args.facts, 0 if args.unproven else args.attempts, out)
+        return
 
     key = contract.expected() if args.unproven else proven_key(contract, args.model, args.attempts, out)
     if key is None:
@@ -116,9 +189,11 @@ def main() -> None:
     (out / "testbench.sv").write_text(testbench(name, inputs, outputs))
     print(f"The {'unproven' if args.unproven else 'proven'} key and a testbench are in {out}")
     for circuit in [args.circuit, *args.others]:
-        source_text = re.sub(r"\bmodule\s+\w+", f"module {name}", circuit.read_text(), count=1)
-        print(f"{circuit.name}: {simulate(name, inputs, outputs, source_text, key)}")
+        print(f"{circuit.name}: {simulate(name, inputs, outputs, renamed(circuit, name), key)}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (RuleError, RuntimeError) as error:  # the circuit can't be read or built, and the message says why
+        raise SystemExit(str(error)) from None

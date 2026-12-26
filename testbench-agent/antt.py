@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from clauses import Clauses
+from clauses import Clauses, spelled
 from rules import Contract, Port
 
 HERE = Path(__file__).resolve().parent
@@ -76,7 +76,7 @@ def type_of(port: Port) -> str:
 
 
 def names(contract: Contract) -> str:
-    return " ".join(port.name for port in contract.inputs)
+    return " ".join(spelled(port.name) for port in contract.inputs)
 
 
 def outputs(contract: Contract) -> str:
@@ -91,8 +91,8 @@ def signature(contract: Contract) -> str:
 
 def promise(contract: Contract) -> str:
     """That the model meets the contract for every input that fits its port."""
-    inputs = " ".join(f"({port.name} : {type_of(port)})" for port in contract.inputs)
-    sizes = " → ".join(f"{port.name} < {2 ** port.bits}" for port in contract.inputs if port.bits > 1)
+    inputs = " ".join(f"({spelled(port.name)} : {type_of(port)})" for port in contract.inputs)
+    sizes = " → ".join(f"{spelled(port.name)} < {2 ** port.bits}" for port in contract.inputs if port.bits > 1)
     return f"{inputs} → {sizes + ' → ' if sizes else ''}Contract {names(contract)} (model {names(contract)})"
 
 
@@ -137,28 +137,28 @@ key = entries {2 ** contract.input_bits()} 0
     return imports(text) + text
 
 
-def write_project(contract: Contract, model: str) -> Path:
-    folder = BUILD / contract.name
+def check_project(name: str, modules: dict[str, str]) -> Verdict:
+    """Accepts only if every module checks, with no axiom and no hole."""
+    folder = BUILD / name
     shutil.rmtree(folder, ignore_errors=True)  # AnTT refuses a project with files that belong to none of its modules
     (folder / "src").mkdir(parents=True)
     library = home() / "lib"
-    project = {"name": "circuit", "mounts": {"std": str(library), "native": str(library / "native")},
-               "native-extensions": ["nat"]}
-    for path, text in {"antt-project.json": json.dumps(project), "src/Words.antt": WORDS,
-                       "src/Contract.antt": contract_module(contract), "src/Model.antt": model,
-                       "src/Check.antt": check_module(contract),
-                       "src/Lib.antt": "pub mod Words\npub mod Contract\npub mod Model\npub mod Check\n"}.items():
-        (folder / path).write_text(text)
-    return folder
-
-
-def prove(contract: Contract, model: str) -> Verdict:
-    """Accepts only if every module checks, with no axiom and no hole."""
+    (folder / "antt-project.json").write_text(json.dumps({
+        "name": "circuit", "mounts": {"std": str(library), "native": str(library / "native")}, "native-extensions": ["nat"]}))
+    modules = {"Words": WORDS, **modules}
+    modules["Lib"] = "".join(f"pub mod {module}\n" for module in modules)
+    for module, text in modules.items():
+        (folder / "src" / f"{module}.antt").write_text(text)
     try:
-        done = run(write_project(contract, model), "check", "src")
+        done = run(folder, "check", "src")
     except subprocess.TimeoutExpired:
         return Verdict(False, f"The check took more than {SECONDS} seconds.")
     return Verdict(done.returncode == 0, done.stdout + done.stderr)
+
+
+def prove(contract: Contract, model: str) -> Verdict:
+    """Whether a model checks, together with its proof that it meets the contract."""
+    return check_project(contract.name, {"Contract": contract_module(contract), "Model": model, "Check": check_module(contract)})
 
 
 def answer_key(contract: Contract) -> list[int]:

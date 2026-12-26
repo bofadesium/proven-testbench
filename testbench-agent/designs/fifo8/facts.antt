@@ -1,0 +1,6 @@
+-- What is always true of the queue's registers before a clock edge.
+s.wr_ptr ≡ (writes past) % 16
+s.rd_ptr ≡ (reads past) % 16
+(reads past) ≤ (writes past)
+(writes past) ≤ (reads past) + 8
+(k : ℕ) → (reads past) ≤ k → k < (writes past) → s.mem (k % 8) ≡ (written past k)

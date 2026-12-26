@@ -105,22 +105,28 @@ def verilator() -> tuple[str, dict]:
     return str(root / "bin/verilator"), {**os.environ, "VERILATOR_ROOT": str(root)}
 
 
+def build(folder: Path, source: str, bench: str) -> list[str]:
+    """Builds a circuit with a testbench, and returns the command that runs them in that folder."""
+    (folder / "circuit.sv").write_text(source)
+    (folder / "testbench.sv").write_text(bench)
+    command, environment = verilator()
+    done = subprocess.run(
+        [command, "--binary", "--timing", "-j", "0", "-O0", "-CFLAGS", "-std=c++20",
+         "--x-initial", "unique", "--x-assign", "unique",  # so that +verilator+rand+reset+2 makes unknown values random
+         "-MAKEFLAGS", "OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0",  # the build takes longer than the simulation
+         "-Wno-fatal", "-Wno-lint", "--top-module", "testbench", "--Mdir", "build", "circuit.sv", "testbench.sv"],
+        cwd=folder, env=environment, capture_output=True, text=True)
+    if done.returncode:
+        raise RuntimeError(f"Verilator refused the circuit:\n{done.stderr}")
+    return ["build/Vtestbench"]
+
+
 def run(source: str, bench: str, key: list[int] = ()) -> str:
     """Builds a circuit with a testbench, and returns what the testbench prints."""
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
-        (folder / "circuit.sv").write_text(source)
-        (folder / "testbench.sv").write_text(bench)
         (folder / "key.hex").write_text("".join(f"{entry:x}\n" for entry in key))
-        command, environment = verilator()
-        build = subprocess.run(
-            [command, "--binary", "--timing", "-j", "0", "-O0", "-CFLAGS", "-std=c++20",
-             "-MAKEFLAGS", "OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0",  # the build takes longer than the simulation
-             "-Wno-fatal", "-Wno-lint", "--top-module", "testbench", "--Mdir", "build", "circuit.sv", "testbench.sv"],
-            cwd=folder, env=environment, capture_output=True, text=True)
-        if build.returncode:
-            raise RuntimeError(f"Verilator refused the circuit:\n{build.stderr}")
-        simulation = subprocess.run(["build/Vtestbench", "+key=key.hex"], cwd=folder, capture_output=True, text=True)
+        simulation = subprocess.run([*build(folder, source, bench), "+key=key.hex"], cwd=folder, capture_output=True, text=True)
     if simulation.returncode:
         raise RuntimeError(f"the simulation failed:\n{simulation.stdout}{simulation.stderr}")
     return simulation.stdout

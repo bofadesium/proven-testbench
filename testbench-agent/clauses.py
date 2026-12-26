@@ -7,7 +7,14 @@ the other side.
 from rules import COMPARISONS, Contract, Port, Rule, RuleError, evaluate, to_signed, width
 
 BITWISE = {"&": "bit_and", "|": "bit_or", "^": "bit_xor"}
+RESERVED = set("data record deriving module where use mod pub package open as unfoldable abbrev axiom unfold unfolding "
+               "ruleset mutual infix infixl infixr elim let in do Type coe fcoe tcoe hcom com".split())
 TRUE, FALSE = "(true ≡ true)", "(false ≡ true)"
+
+
+def spelled(name: str) -> str:
+    """A port's name in AnTT, which needs quotes around its own words, such as in and data."""
+    return f"«{name}»" if name in RESERVED else name
 
 
 class Clauses:
@@ -15,6 +22,13 @@ class Clauses:
 
     def __init__(self, contract: Contract, result: str = "result"):
         self.contract, self.ports, self.result = contract, contract.ports, result
+
+    def spelled(self, name: str) -> str:
+        """How the proof calls a port."""
+        return spelled(name)
+
+    def item(self, name: str, index: tuple) -> str:
+        raise RuleError(f"{name} is not a list")
 
     def value(self, e: tuple, context: int = 0) -> tuple[str, int]:
         """A number, with the largest value that it can have."""
@@ -25,14 +39,19 @@ class Clauses:
             value = to_signed(e[1], own) % limit if e[3] else e[1]
             return str(value), value
         if kind == "port":
-            bits = self.ports[e[1]].bits
-            return (e[1], 2 ** bits - 1) if bits > 1 else (f"(bit {e[1]})", 1)
+            bits, name = self.ports[e[1]].bits, self.spelled(e[1])
+            return (name, 2 ** bits - 1) if bits > 1 else (f"(bit {name})", 1)
+        if kind == "item":
+            bits, text = self.ports[e[1]].bits, self.item(*e[1:])
+            return (text, 2 ** bits - 1) if bits > 1 else (f"(bit {text})", 1)
         if kind == "bits":
             (_, name), high, low = e[1:]
             bits = self.ports[name].bits
             if bits == 1:
                 return self.value(e[1])
-            text = f"{name} / {2 ** low}" if low else name
+            name = text = self.spelled(name)
+            if low:
+                text += f" / {2 ** low}"
             if high < bits - 1:
                 text += f" % {2 ** (high - low + 1)}"
             return (f"({text})" if text != name else name), 2 ** (high - low + 1) - 1
@@ -86,6 +105,8 @@ class Clauses:
             return ("number", e[1] % 2 ** bits, bits, False)
         if width(e, self.ports) <= bits:
             return e
+        if e[0] == "port" and self.ports[e[1]].kind == "count":  # a count has no width of its own in the proof
+            return ("bits", e, bits - 1, 0)
         if e[0] in ("+", "-", "~", "&", "|", "^"):
             return (e[0], *(self.narrowed(part, bits) for part in e[1:]))
         return e
@@ -116,13 +137,13 @@ class Clauses:
             if sign * rest > 0 or not parts:
                 parts.append(str(max(sign * rest, 0)))
             sides.append(" + ".join(parts))
-        return tuple(f"({side})" if " " in side else side for side in sides)
+        return tuple(bracketed(side) for side in sides)
 
     def boolean(self, e: tuple) -> str:
         """A Bool, which is 1 or 0 where a number is wanted."""
         kind = e[0]
-        if kind == "port" and self.ports[e[1]].bits == 1:
-            return e[1]
+        if kind in ("port", "item") and self.ports[e[1]].bits == 1:
+            return self.spelled(e[1]) if kind == "port" else self.item(*e[1:])
         if kind == "!":
             return f"(not {self.boolean(e[1])})"
         if kind in ("&&", "||"):
@@ -164,14 +185,18 @@ class Clauses:
                 kind = {"==": "!=", "!=": "==", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}[kind]
             return {"==": f"({a} ≡ {b})", "!=": f"({a} ≢ {b})", "<": f"({a} < {b})", ">": f"({b} < {a})",
                     "<=": f"({a} ≤ {b})", ">=": f"({b} ≤ {a})"}[kind]
-        if kind == "port" and self.ports[e[1]].bits == 1:
-            return f"({e[1]} ≡ {'true' if wanted else 'false'})"
+        if kind in ("port", "item") and self.ports[e[1]].bits == 1:
+            return f"({self.boolean(e)} ≡ {'true' if wanted else 'false'})"
         return f"({self.value(e)[0]} {'≢' if wanted else '≡'} 0)"
 
-    def output(self, number: int, port: Port, e: tuple) -> str:
-        """That an output has the value of an expression."""
+    def shown(self, port: Port) -> str:
+        """What the proof calls the value of an output: a field of the result, or the whole result."""
         outputs = self.contract.outputs
-        name = f"{self.result}.{number}" if len(outputs) > 1 else self.result
+        return f"{self.result}.{outputs.index(port)}" if len(outputs) > 1 else self.result
+
+    def output(self, port: Port, e: tuple) -> str:
+        """That an output has the value of an expression."""
+        name = self.shown(port)
         if port.bits > 1:
             text, top = self.value(self.narrowed(e, port.bits), port.bits)
             return f"({name} ≡ {text})" if top < 2 ** port.bits else f"({name} ≡ {text} % {2 ** port.bits})"
@@ -182,15 +207,23 @@ class Clauses:
         return f"(({name} ≡ true) ↔ {self.holds(e)})"
 
     def rule(self, rule: Rule) -> str:
-        then = " × ".join(self.output(number, port, rule.then[port.name])
-                          for number, port in enumerate(self.contract.outputs))
+        then = " × ".join(self.output(port, rule.then[port.name])
+                          for port in self.contract.outputs if port.name in rule.then)
         return f"{self.holds(rule.when)} → {then}"
 
     def fits(self) -> list[str]:
         """That a word has no more bits than its port."""
-        many = len(self.contract.outputs) > 1
-        return [f"({self.result}{f'.{number}' if many else ''} < {2 ** port.bits})"
-                for number, port in enumerate(self.contract.outputs) if port.bits > 1]
+        return [f"({self.shown(port)} < {2 ** port.bits})" for port in self.contract.outputs if port.bits > 1]
+
+
+def bracketed(text: str) -> str:
+    """Puts brackets around a text of several words, unless it has them already."""
+    depth = 0
+    for at, sign in enumerate(text):
+        depth += (sign == "(") - (sign == ")")
+        if not depth and sign == " " or not depth and sign == ")" and at < len(text) - 1:
+            return f"({text})"
+    return text
 
 
 def is_constant(e: tuple) -> bool:
