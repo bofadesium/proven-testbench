@@ -177,12 +177,13 @@ class Induction:
         fields = [f"{spelled(port.name)} = i.{spelled(port.name)}" for port in contract.inputs]
         fields += [f"{spelled(name)} = {text}" for name, text in circuit.shown.items()]
         self.on, self.off = (f"i.{spelled(port)} ≡ {'true' if bit else 'false'}" for bit in (value, not value))
-        step = "next s i"
+        step, self.sizes = "next s i", "size s i sized small"  # the state after a step, and why it fits its registers
         for clock in range(1, contract.clocks):  # the pulses and a reset are over after the first clock edge of a step
             over = [f"{spelled(name)} = false" for name in contract.pulses] + [f"{spelled(port)} = {'false' if value else 'true'}"]
             if circuit.unknowns:
                 over.append(f"unknown = λ n. i.unknown (n + {clock * circuit.unknowns})")
-            step = f"next ({step}) (record i {{ {'; '.join(over)} }})"
+            later = f"(record i {{ {'; '.join(over)} }})"
+            step, self.sizes = f"next ({step}) {later}", f"size ({step}) {later} ({self.sizes}) small"
         self.definitions = f"""-- what the ports show in the state s, with the inputs i
 abbrev pub moment : State → Inputs → Moment
 moment s i = record {{ {'; '.join(fields)} }}
@@ -232,9 +233,12 @@ pub clock-{number} : (past : List Moment) (s : State) (i : Inputs) → Sized s �
 unfolding {self.opened}
 clock-{number} past s i sized small running known = {tactic}
 """)
-        lines.append(f"""pub sizes : (s : State) (i : Inputs) → Sized s → Small i → Sized (step s i)
+        lines.append(f"""size : (s : State) (i : Inputs) → Sized s → Small i → Sized (next s i)
 unfolding {self.opened}
-sizes s i sized small = grind
+size s i sized small = grind
+
+pub sizes : (s : State) (i : Inputs) → Sized s → Small i → Sized (step s i)
+sizes s i sized small = {self.sizes}
 
 pub outputs : (past : List Moment) (s : State) (i : Inputs) → Sized s → Small i → {self.off} → Invariant past s
     → Contract past (moment s i)

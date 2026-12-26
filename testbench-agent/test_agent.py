@@ -21,7 +21,7 @@ from facts import State, false_in
 from netlist import Circuit, NetlistError
 from rules import Contract, Port, RuleError, evaluate, parse, read_ports
 from sequences import Tester, history, table
-from simulate import responses, simulate, verilator
+from simulate import responses, set_at_once, simulate, verilator
 from table import Table, merge
 
 DESIGNS = Path(__file__).resolve().parent / "designs"
@@ -485,6 +485,32 @@ class ProofsOfCircuits(unittest.TestCase):
             self.assertEqual(invariant.Induction(contract, circuit).compare(tester.example), "")
             with self.assertRaises(NetlistError):
                 invariant.Induction(contract, other).compare(tester.example)
+
+    def test_a_register_set_with_equals(self):
+        """Another block may see its new value too early in a simulation, but never in the netlist."""
+        source = """module delay (input logic clk, rst, input logic [3:0] a, output logic [3:0] z);
+            logic [3:0] first, sum;
+            keep a_kept (.clk, .a, .first);
+            always_ff @(posedge clk) begin
+                sum = first ^ 4'd1;
+                z <= rst ? '0 : sum;
+            end
+        endmodule
+        module keep (input logic clk, input logic [3:0] a, output logic [3:0] first);
+            always_ff @(posedge clk) first = a;
+        endmodule"""
+        contract = ClockedContract(source, {
+            "clock": "clk", "reset": "rst", "counts": {"edges": "1"}, "lists": {"inputs": {"at": "edges", "word": "a"}},
+            "rules": [{"when": "edges >= 2", "then": {"z": "inputs[edges - 2] ^ 1"}}]})
+        circuit = Circuit(source, "delay", "clk")
+        self.assertEqual(set_at_once(source), {"sum": [5], "first": [10]})
+        self.assertEqual([circuit.keeps(name) for name in ("sum", "first")], [False, True])
+        inside = circuit.inside(netlist=True)
+        self.assertEqual(inside, {"a_kept_first": "\\a_kept.first "})
+        with Tester(contract, circuit.verilog, inside) as tester:
+            self.assertEqual(tester.inside, inside)
+            self.assertEqual(tester.test(sequences=200).failing, 0)
+            self.assertEqual(invariant.Induction(contract, circuit).compare(tester.example), "")
 
     def test_an_undefined_value_may_be_anything(self):
         """One that the queue never uses doesn't matter. One that the outputs show can't be compared or proven."""

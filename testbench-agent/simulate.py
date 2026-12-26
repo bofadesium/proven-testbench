@@ -105,6 +105,24 @@ def verilator() -> tuple[str, dict]:
     return str(root / "bin/verilator"), {**os.environ, "VERILATOR_ROOT": str(root)}
 
 
+def set_at_once(source: str) -> dict[str, list[int]]:
+    """The variables that a clocked block sets with = instead of <=, and the lines that do so.
+
+    Another block that reads such a variable at the same clock edge gets its old or its new value, as the simulator likes.
+    """
+    command, environment = verilator()
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "circuit.sv").write_text(source)
+        done = subprocess.run([command, "--lint-only", "-Wno-fatal", "-Wno-lint", "-Wwarn-BLKSEQ", "circuit.sv"],
+                              cwd=folder, env=environment, capture_output=True, text=True)
+    found, lines = {}, source.splitlines()
+    for line, column in re.findall(r"^%Warning-BLKSEQ: circuit\.sv:(\d+):(\d+):", done.stderr, re.M):
+        target = re.search(r"(\{[^{}]*\}|[\w.]+(\s*\[[^\[\]]*\])*)\s*$", lines[int(line) - 1][:int(column) - 1])
+        for name in re.findall(r"(?<![\w.])[A-Za-z_]\w*", re.sub(r"\[[^\[\]]*\]", "", target[1])) if target else []:
+            found.setdefault(name, set()).add(int(line))
+    return {name: sorted(places) for name, places in found.items()}
+
+
 def build(folder: Path, source: str, bench: str) -> list[str]:
     """Builds a circuit with a testbench, and returns the command that runs them in that folder."""
     (folder / "circuit.sv").write_text(source)

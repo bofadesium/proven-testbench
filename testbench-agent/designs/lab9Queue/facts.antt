@@ -1,0 +1,10 @@
+-- What is always true of the queue's registers before a step, for the version in fixed.sv.
+s.control_r_en ≡ false
+s.control_w_en ≡ false
+s.control_presentState_held ≡ 3
+reads past ≤ writes past
+writes past ≤ reads past + 8
+s.control_temp_w ≡ writes past % 16
+s.control_r_addr ≡ reads past % 16
+(k : ℕ) → reads past ≤ k → k < writes past → s.memory_mem ((k + 1) % 8) ≡ entries past k
+reads past ≢ 0 → s.data_out ≡ entries past (reads past - 1)

@@ -15,7 +15,8 @@ from clauses import spelled
 from rules import Port
 
 YOSYS = ("read_verilog -sv circuit.sv; hierarchy -check -top {name}; proc; flatten; opt -keepdc -nodffe -nosdff; "
-         "memory_collect; async2sync; dffunmap; pmuxtree; opt_clean; check -assert; write_json netlist.json")
+         "memory_collect; async2sync; dffunmap; pmuxtree; opt_clean; check -assert; write_json netlist.json; "
+         "write_verilog -noattr netlist.v")
 COMPARE = {"$eq": "eqb {0} {1}", "$ne": "not (eqb {0} {1})", "$lt": "ltb {0} {1}", "$le": "leb {0} {1}",
            "$gt": "ltb {1} {0}", "$ge": "leb {1} {0}"}
 BITWISE = {"$and": "bit_and", "$or": "bit_or", "$xor": "bit_xor"}
@@ -27,8 +28,8 @@ class NetlistError(Exception):
     """A circuit that can't be translated, with the reason."""
 
 
-def read(source: str, name: str) -> dict:
-    """The netlist of a circuit, as Yosys gives it in JSON."""
+def read(source: str, name: str) -> tuple[dict, str]:
+    """The netlist of a circuit, as Yosys gives it in JSON and in Verilog."""
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "circuit.sv").write_text(source)
         done = subprocess.run([sys.executable, "-c", "import sys, yowasp_yosys; sys.exit(yowasp_yosys.run_yosys(sys.argv[1:]))",
@@ -36,7 +37,7 @@ def read(source: str, name: str) -> dict:
         if done.returncode:
             errors = [line for line in (done.stdout + done.stderr).splitlines() if "ERROR" in line]
             raise NetlistError("Yosys refused the circuit: " + (errors or [done.stderr])[-1])
-        return json.loads((Path(folder) / "netlist.json").read_text())["modules"][name]
+        return json.loads((Path(folder) / "netlist.json").read_text())["modules"][name], (Path(folder) / "netlist.v").read_text()
 
 
 class Circuit:
@@ -46,7 +47,7 @@ class Circuit:
     """
 
     def __init__(self, source: str, name: str, clock: str):
-        self.module, self.clock = read(source, name), clock
+        (self.module, self.verilog), self.clock = read(source, name), clock
         ports = self.module["ports"]
         if clock not in ports:
             raise NetlistError(f"{clock} is not a port of {name}")
@@ -67,15 +68,35 @@ class Circuit:
                       for port in self.outputs for b in [ports[port.name]["bits"]]}
         self._tidy()
 
-    def inside(self) -> dict[str, str]:
-        """The registers that aren't outputs, and the words of the memories, with the place of each in the source."""
-        outputs = {spelled(port.name) for port in self.outputs}
-        found = {name: self.places.get(name.removesuffix("_held"), "") for name, _ in self.registers if name not in outputs}
+    def keeps(self, variable: str) -> bool:
+        """Whether a variable that a clocked block sets is a register or a memory, and not only a step of a calculation."""
+        cells = [(cell["type"], cell["connections"]) for cell in self.module["cells"].values()]
+        registers = [ends["Q"] for kind, ends in cells if kind == "$dff"]
+        registers += [ends["Y"] for kind, ends in cells  # what an asynchronous reset makes of a register
+                      if kind == "$mux" and (ends["A"] in registers or ends["B"] in registers)]
+        bits = {bit for register in registers for bit in register}
+        names = [name for name, net in self.module["netnames"].items() if bits & set(net["bits"])]
+        names += [cell["parameters"]["MEMID"] for _, cell in self.memories]
+        return variable in {re.sub(r"\[.*", "", name.lstrip("\\").split(".")[-1]) for name in names}
+
+    def inside(self, netlist: bool = False) -> dict[str, str]:
+        """The registers that aren't outputs, and the words of the memories, with the place of each in the source.
+
+        The netlist has no modules inside, so there control.count is one name, which Verilog writes with a backslash.
+        """
+        def place(name):
+            return f"\\{name} " if netlist and not name.isidentifier() else name
+
+        found, outputs = {}, {spelled(port.name) for port in self.outputs}
+        for name, _ in self.registers:
+            net = self.places.get(name.removesuffix("_held"), "")
+            if name not in outputs and re.fullmatch(r"[\w.]+(\[\d+\])?", net):
+                found[name] = place(net)
         for name, cell in self.memories:
-            place, size = cell["parameters"]["MEMID"].lstrip("\\"), int(cell["parameters"]["SIZE"], 2)
-            if size <= WORDS:
-                found |= {f"{name} {number}": f"{place}[{number}]" for number in range(size)}
-        return {name: place for name, place in found.items() if re.fullmatch(r"[\w.]+(\[\d+\])?", place)}
+            net, size = cell["parameters"]["MEMID"].lstrip("\\"), int(cell["parameters"]["SIZE"], 2)
+            if size <= WORDS and re.fullmatch(r"[\w.]+", net):
+                found |= {f"{name} {number}": f"{place(net)}[{number}]" for number in range(size)}
+        return found
 
     # --- Signals -----------------------------------------------------------------------------------------
 
