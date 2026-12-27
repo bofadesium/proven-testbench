@@ -26,6 +26,7 @@ A proof covers only what the contract says, so a person still has to check the c
 | Folder | What it has |
 |---|---|
 | [`testbench-agent/`](testbench-agent/) | The agent, example circuits with contracts and bugs, and two DE2-115 board projects that have not been compiled in Quartus yet |
+| [`march-test/`](march-test/) | Tests for a RAM that Nemotron designs, with a proof of which faults they catch at any size, and a DE2-115 board project that has not been compiled in Quartus yet |
 | `nemotron-starter/` | A small web app that asks Nemotron about an image or PDF page, with one example tool |
 
 ## Get a key
@@ -65,10 +66,11 @@ the items add up to 31.25, and it says 33.25. A question about it cost about $0.
 
 ## Tests
 
-Neither set needs a key. Set up each folder first. Without the proof checker, some of the agent's tests are skipped.
+None of them needs a key. Set up each folder first. Without the proof checker, some of the agent's tests are skipped.
 
 ```sh
 (cd testbench-agent && .venv/bin/python -m unittest)
+(cd march-test && python3 -m unittest)     # needs the proof checker and Verilator
 (cd nemotron-starter && .venv/bin/python -m unittest discover tests)
 ```
 

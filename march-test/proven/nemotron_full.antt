@@ -1,0 +1,113 @@
+-- up(w0) up(r0,w0,r0,w1,r1) down(r1,w1,r1,w0,r0) down(r0,w0,r0,w1,r1) up(r1,w1,r1,w0,r0) up(r0)
+from ram.Contract use Sweep, down, r, up, w,
+    both_cells_and, both_cells_or, change_flips, change_sets, held_while, no_change_to, read_flips, read_flips_later, read_sets, read_wrong, rewrite_flips, rewrite_sets, stuck_at, wrong_cell
+from std.List use List, [], ◌∷◌
+from ram.Contract use Catches, Overlooks, Passes, healthy
+from ram.Proof use catches_right, overlooks_right, passes_right
+from std.Bool use false, true
+from std.Path use refl
+
+abbrev test : List Sweep
+test = up (w false ∷ []) ∷ up (r false ∷ w false ∷ r false ∷ w true ∷ r true ∷ []) ∷ down (r true ∷ w true ∷ r true ∷ w false ∷ r false ∷ []) ∷ down (r false ∷ w false ∷ r false ∷ w true ∷ r true ∷ []) ∷ up (r true ∷ w true ∷ r true ∷ w false ∷ r false ∷ []) ∷ up (r false ∷ []) ∷ []
+
+good_memory_passes : Passes test healthy
+good_memory_passes = passes_right test healthy refl
+
+catches-stuck_at-0 : Catches test (stuck_at false)
+catches-stuck_at-0 = catches_right test (stuck_at false) refl
+
+catches-stuck_at-1 : Catches test (stuck_at true)
+catches-stuck_at-1 = catches_right test (stuck_at true) refl
+
+catches-no_change_to-0 : Catches test (no_change_to false)
+catches-no_change_to-0 = catches_right test (no_change_to false) refl
+
+catches-no_change_to-1 : Catches test (no_change_to true)
+catches-no_change_to-1 = catches_right test (no_change_to true) refl
+
+catches-wrong_cell : Catches test (wrong_cell)
+catches-wrong_cell = catches_right test (wrong_cell) refl
+
+catches-both_cells_and : Catches test (both_cells_and)
+catches-both_cells_and = catches_right test (both_cells_and) refl
+
+catches-both_cells_or : Catches test (both_cells_or)
+catches-both_cells_or = catches_right test (both_cells_or) refl
+
+catches-change_flips-0 : Catches test (change_flips false)
+catches-change_flips-0 = catches_right test (change_flips false) refl
+
+catches-change_flips-1 : Catches test (change_flips true)
+catches-change_flips-1 = catches_right test (change_flips true) refl
+
+catches-change_sets-0-0 : Catches test (change_sets false false)
+catches-change_sets-0-0 = catches_right test (change_sets false false) refl
+
+catches-change_sets-0-1 : Catches test (change_sets false true)
+catches-change_sets-0-1 = catches_right test (change_sets false true) refl
+
+catches-change_sets-1-0 : Catches test (change_sets true false)
+catches-change_sets-1-0 = catches_right test (change_sets true false) refl
+
+catches-change_sets-1-1 : Catches test (change_sets true true)
+catches-change_sets-1-1 = catches_right test (change_sets true true) refl
+
+catches-held_while-0-0 : Catches test (held_while false false)
+catches-held_while-0-0 = catches_right test (held_while false false) refl
+
+catches-held_while-0-1 : Catches test (held_while false true)
+catches-held_while-0-1 = catches_right test (held_while false true) refl
+
+catches-held_while-1-0 : Catches test (held_while true false)
+catches-held_while-1-0 = catches_right test (held_while true false) refl
+
+catches-held_while-1-1 : Catches test (held_while true true)
+catches-held_while-1-1 = catches_right test (held_while true true) refl
+
+catches-read_flips-0 : Catches test (read_flips false)
+catches-read_flips-0 = catches_right test (read_flips false) refl
+
+catches-read_flips-1 : Catches test (read_flips true)
+catches-read_flips-1 = catches_right test (read_flips true) refl
+
+catches-read_flips_later-0 : Catches test (read_flips_later false)
+catches-read_flips_later-0 = catches_right test (read_flips_later false) refl
+
+catches-read_flips_later-1 : Catches test (read_flips_later true)
+catches-read_flips_later-1 = catches_right test (read_flips_later true) refl
+
+catches-read_wrong-0 : Catches test (read_wrong false)
+catches-read_wrong-0 = catches_right test (read_wrong false) refl
+
+catches-read_wrong-1 : Catches test (read_wrong true)
+catches-read_wrong-1 = catches_right test (read_wrong true) refl
+
+catches-rewrite_flips-0 : Catches test (rewrite_flips false)
+catches-rewrite_flips-0 = catches_right test (rewrite_flips false) refl
+
+catches-rewrite_flips-1 : Catches test (rewrite_flips true)
+catches-rewrite_flips-1 = catches_right test (rewrite_flips true) refl
+
+catches-read_sets-0-0 : Catches test (read_sets false false)
+catches-read_sets-0-0 = catches_right test (read_sets false false) refl
+
+catches-read_sets-0-1 : Catches test (read_sets false true)
+catches-read_sets-0-1 = catches_right test (read_sets false true) refl
+
+catches-read_sets-1-0 : Catches test (read_sets true false)
+catches-read_sets-1-0 = catches_right test (read_sets true false) refl
+
+catches-read_sets-1-1 : Catches test (read_sets true true)
+catches-read_sets-1-1 = catches_right test (read_sets true true) refl
+
+catches-rewrite_sets-0-0 : Catches test (rewrite_sets false false)
+catches-rewrite_sets-0-0 = catches_right test (rewrite_sets false false) refl
+
+catches-rewrite_sets-0-1 : Catches test (rewrite_sets false true)
+catches-rewrite_sets-0-1 = catches_right test (rewrite_sets false true) refl
+
+catches-rewrite_sets-1-0 : Catches test (rewrite_sets true false)
+catches-rewrite_sets-1-0 = catches_right test (rewrite_sets true false) refl
+
+catches-rewrite_sets-1-1 : Catches test (rewrite_sets true true)
+catches-rewrite_sets-1-1 = catches_right test (rewrite_sets true true) refl

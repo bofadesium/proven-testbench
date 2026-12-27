@@ -1,0 +1,198 @@
+-- What a march test, a memory with one fault, and "the test catches it" mean. A person has to agree with this file. Nothing
+-- in it says how the proof is done.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from native.Bool use eqb
+from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- 1. A march test: a list of sweeps. A sweep goes through every address, up or down, and does all its steps at one address
+-- before it goes on to the next one.
+
+pub data Step : Type 0 where
+  w : Bool → Step  -- write this bit
+  r : Bool → Step  -- read, and expect this bit
+
+pub data Sweep : Type 0 where
+  up : List Step → Sweep    -- from address 0 to the last one
+  down : List Step → Sweep  -- from the last address to 0
+
+-- 2. A fault concerns two cells, the aggressor and the victim. It says what an access at the address of one of them does,
+-- given the bits in both: the new bit of the aggressor, the new bit of the victim, and the bit that a read returns.
+
+pub data Who : Type 0 where
+  aggressor victim : Who
+
+-- what the memory sees of a step: not the bit that the test expects
+pub data Access : Type 0 where
+  write : Bool → Access
+  read : Access
+
+abbrev pub Fault : Type 0
+Fault = Who → Access → Bool → Bool → Bool × Bool × Bool
+
+abbrev pub healthy : Who → Access → Bool → Bool → Bool × Bool × Bool
+healthy aggressor (write d) a v = (d, v, d)
+healthy aggressor read a v = (a, v, a)
+healthy victim (write d) a v = (a, d, d)
+healthy victim read a v = (a, v, v)
+
+-- The victim always holds x. An address that reaches no cell looks the same, if its reads always return x.
+abbrev pub stuck_at : Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+stuck_at x aggressor (write d) a v = (d, x, d)
+stuck_at x aggressor read a v = (a, x, a)
+stuck_at x victim access a v = (a, x, x)
+
+-- the victim can't change to x
+abbrev pub no_change_to : Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+no_change_to x victim (write d) a v = (a, cond (beq d x) v d, d)
+no_change_to x who access a v = healthy who access a v
+
+-- the aggressor's address reaches the victim's cell instead of its own
+abbrev pub wrong_cell : Who → Access → Bool → Bool → Bool × Bool × Bool
+wrong_cell aggressor access a v = healthy victim access a v
+wrong_cell victim access a v = healthy victim access a v
+
+-- the aggressor's address reaches both cells, and a read returns the AND of the two bits, or the OR
+abbrev pub both_cells_and : Who → Access → Bool → Bool → Bool × Bool × Bool
+both_cells_and aggressor (write d) a v = (d, d, d)
+both_cells_and aggressor read a v = (a, v, a && v)
+both_cells_and victim access a v = healthy victim access a v
+
+abbrev pub both_cells_or : Who → Access → Bool → Bool → Bool × Bool × Bool
+both_cells_or aggressor (write d) a v = (d, d, d)
+both_cells_or aggressor read a v = (a, v, a || v)
+both_cells_or victim access a v = healthy victim access a v
+
+-- when the aggressor changes to d, the victim flips
+abbrev pub change_flips : Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+change_flips d aggressor (write e) a v = (e, cond (beq e d && not (beq a d)) (not v) v, e)
+change_flips d who access a v = healthy who access a v
+
+-- when the aggressor changes to d, the victim becomes x
+abbrev pub change_sets : Bool → Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+change_sets d x aggressor (write e) a v = (e, cond (beq e d && not (beq a d)) x v, e)
+change_sets d x who access a v = healthy who access a v
+
+-- as long as the aggressor holds y, the victim holds x
+abbrev pub held_while : Bool → Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+held_while y x aggressor (write e) a v = (e, cond (beq e y || beq a y) x v, e)
+held_while y x aggressor read a v = (a, cond (beq a y) x v, a)
+held_while y x victim (write e) a v = (a, cond (beq a y) x e, e)
+held_while y x victim read a v = (a, cond (beq a y) x v, cond (beq a y) x v)
+
+-- a read of the victim while it holds x flips it, and returns the new, wrong bit
+abbrev pub read_flips : Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+read_flips x victim read a v = (a, cond (beq v x) (not v) v, cond (beq v x) (not v) v)
+read_flips x who access a v = healthy who access a v
+
+-- a read of the victim while it holds x flips it, but still returns the old, right bit
+abbrev pub read_flips_later : Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+read_flips_later x victim read a v = (a, cond (beq v x) (not v) v, v)
+read_flips_later x who access a v = healthy who access a v
+
+-- a read of the victim while it holds x returns the wrong bit, and the cell keeps x
+abbrev pub read_wrong : Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+read_wrong x victim read a v = (a, v, cond (beq v x) (not v) v)
+read_wrong x who access a v = healthy who access a v
+
+-- writing x to the victim while it already holds x flips it
+abbrev pub rewrite_flips : Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+rewrite_flips x victim (write d) a v = (a, cond (beq d x && beq v x) (not x) d, d)
+rewrite_flips x who access a v = healthy who access a v
+
+-- a read of the aggressor while it holds y makes the victim x
+abbrev pub read_sets : Bool → Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+read_sets y x aggressor read a v = (a, cond (beq a y) x v, a)
+read_sets y x who access a v = healthy who access a v
+
+-- writing y to the aggressor while it already holds y makes the victim x
+abbrev pub rewrite_sets : Bool → Bool → Who → Access → Bool → Bool → Bool × Bool × Bool
+rewrite_sets y x aggressor (write e) a v = (e, cond (beq e y && beq a y) x v, e)
+rewrite_sets y x who access a v = healthy who access a v
+
+-- 3. The whole memory. For each address it holds the bit in the cell, and whether a read there has been wrong so far.
+
+abbrev pub Cell : Type 0
+Cell = Bool × Bool
+
+abbrev pub Memory : Type 0
+Memory = ℕ → Cell
+
+abbrev pub access_of : Step → Access
+access_of (w d) = write d
+access_of (r d) = read
+
+-- did the step expect another bit than the one that was read?
+abbrev pub wrong : Step → Bool → Bool
+wrong (w d) got = false
+wrong (r d) got = not (beq d got)
+
+-- a step at a cell that has nothing to do with the fault
+abbrev pub good_step : Step → Cell → Cell
+good_step (w d) cell = (d, cell.1)
+good_step (r d) cell = (cell.0, cell.1 || wrong (r d) cell.0)
+
+-- a step at the aggressor or the victim, as the fault has it
+abbrev pub fault_step : Fault → Who → Step → Cell × Cell → Cell × Cell
+fault_step f aggressor step pair =
+    let out = f aggressor (access_of step) pair.0.0 pair.1.0
+    in ((out.0, pair.0.1 || wrong step out.2), (out.1, pair.1.1))
+fault_step f victim step pair =
+    let out = f victim (access_of step) pair.0.0 pair.1.0
+    in ((out.0, pair.0.1), (out.1, pair.1.1 || wrong step out.2))
+
+-- the memory with new contents in the cells a and v
+abbrev pub put : (a v : ℕ) → Cell × Cell → Memory → Memory
+put a v pair m y = cond (eqb y a) pair.0 (cond (eqb y v) pair.1 (m y))
+
+-- one step at address x, where a is the aggressor's address and v the victim's
+abbrev pub step_at : Fault → (a v x : ℕ) → Step → Memory → Memory
+step_at f a v x step m =
+    cond (eqb x a) (put a v (fault_step f aggressor step (m a, m v)) m)
+      (cond (eqb x v) (put a v (fault_step f victim step (m a, m v)) m)
+        (λ y. cond (eqb y x) (good_step step (m y)) (m y)))
+
+abbrev pub steps_at : Fault → (a v x : ℕ) → List Step → Memory → Memory
+steps_at f a v x [] m = m
+steps_at f a v x (step ∷ steps) m = steps_at f a v x steps (step_at f a v x step m)
+
+-- go through the addresses 0, 1, ..., n - 1, or n - 1, ..., 1, 0
+abbrev pub upward : ℕ → (ℕ → Memory → Memory) → Memory → Memory
+upward zero visit m = m
+upward (suc n) visit m = visit n (upward n visit m)
+
+abbrev pub downward : ℕ → (ℕ → Memory → Memory) → Memory → Memory
+downward zero visit m = m
+downward (suc n) visit m = downward n visit (visit n m)
+
+abbrev pub sweep : ℕ → Fault → (a v : ℕ) → Sweep → Memory → Memory
+sweep n f a v (up steps) = upward n (λ x. steps_at f a v x steps)
+sweep n f a v (down steps) = downward n (λ x. steps_at f a v x steps)
+
+abbrev pub march : ℕ → Fault → (a v : ℕ) → List Sweep → Memory → Memory
+march n f a v [] m = m
+march n f a v (s ∷ test) m = march n f a v test (sweep n f a v s m)
+
+-- before the test, any bits are in the cells, and no read has been wrong
+abbrev pub power_up : (ℕ → Bool) → Memory
+power_up bits x = (bits x, false)
+
+-- 4. What there is to prove about a test and a fault.
+
+-- In a memory of any size, with the two cells at any two addresses and any bits at power-up, a read comes out wrong.
+unfoldable pub Catches : List Sweep → Fault → Type 0
+Catches test f = (n a v : ℕ) → a < n → v < n → (a ≡ v → ⊥) → (bits : ℕ → Bool)
+    → (x : ℕ) × (x < n) × ((march n f a v test (power_up bits) x).1 ≡ true)
+
+-- No read comes out wrong, whatever the bits at power-up.
+unfoldable pub Passes : List Sweep → Fault → Type 0
+Passes test f = (n a v : ℕ) → a < n → v < n → (a ≡ v → ⊥) → (bits : ℕ → Bool)
+    → (x : ℕ) → x < n → (march n f a v test (power_up bits) x).1 ≡ false
+
+-- The test overlooks the fault in a memory of every size: at any two addresses in the given order, if the two cells have the
+-- given bits at power-up, no read comes out wrong.
+unfoldable pub Overlooks : List Sweep → Fault → (aggressor_is_lower : Bool) → (bit_a bit_v : Bool) → Type 0
+Overlooks test f lower bit_a bit_v = (n a v : ℕ) → a < n → v < n → cond lower (a < v) (v < a) → (bits : ℕ → Bool)
+    → bits a ≡ bit_a → bits v ≡ bit_v
+    → (x : ℕ) → x < n → (march n f a v test (power_up bits) x).1 ≡ false

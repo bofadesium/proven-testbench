@@ -1,0 +1,48 @@
+-- Works out whether a test catches a fault, from two cells alone. Proof shows that the answer holds for every memory.
+from ram.Contract use Cell, Fault, Step, Sweep, Who, aggressor, down, fault_step, good_step, up, victim
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+-- the steps of one sweep at the aggressor or the victim
+abbrev pub pair_steps : Fault → Who → List Step → Cell × Cell → Cell × Cell
+pair_steps f who [] pair = pair
+pair_steps f who (step ∷ steps) pair = pair_steps f who steps (fault_step f who step pair)
+
+-- a sweep comes past the lower of the two addresses first if it goes up, and last if it goes down
+abbrev pub pair_sweep : Fault → (aggressor_is_lower : Bool) → Sweep → Cell × Cell → Cell × Cell
+pair_sweep f true (up steps) pair = pair_steps f victim steps (pair_steps f aggressor steps pair)
+pair_sweep f false (up steps) pair = pair_steps f aggressor steps (pair_steps f victim steps pair)
+pair_sweep f true (down steps) pair = pair_steps f aggressor steps (pair_steps f victim steps pair)
+pair_sweep f false (down steps) pair = pair_steps f victim steps (pair_steps f aggressor steps pair)
+
+abbrev pub pair_march : Fault → Bool → List Sweep → Cell × Cell → Cell × Cell
+pair_march f lower [] pair = pair
+pair_march f lower (s ∷ test) pair = pair_march f lower test (pair_sweep f lower s pair)
+
+-- is a read at one of the two cells wrong, if they start with these bits?
+abbrev pub noticed : List Sweep → Fault → (aggressor_is_lower bit_a bit_v : Bool) → Bool
+noticed test f lower bit_a bit_v =
+    let out = pair_march f lower test ((bit_a, false), (bit_v, false)) in out.0.1 || out.1.1
+
+abbrev pub both : (Bool → Bool) → Bool
+both p = p false && p true
+
+abbrev pub catches : List Sweep → Fault → Bool
+catches test f = both λ lower. both λ bit_a. both λ bit_v. noticed test f lower bit_a bit_v
+
+-- the steps of one sweep at a cell that has nothing to do with the fault
+abbrev pub good_steps : List Step → Cell → Cell
+good_steps [] cell = cell
+good_steps (step ∷ steps) cell = good_steps steps (good_step step cell)
+
+abbrev pub steps_of : Sweep → List Step
+steps_of (up steps) = steps
+steps_of (down steps) = steps
+
+abbrev pub good_march : List Sweep → Cell → Cell
+good_march [] cell = cell
+good_march (s ∷ test) cell = good_march test (good_steps (steps_of s) cell)
+
+-- does the test expect the right bits from a good cell?
+abbrev pub fair : List Sweep → Bool
+fair test = both λ bit. not (good_march test (bit, false)).1

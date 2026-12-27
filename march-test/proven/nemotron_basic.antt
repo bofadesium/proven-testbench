@@ -1,0 +1,263 @@
+-- up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)
+from ram.Contract use Sweep, down, r, up, w,
+    both_cells_and, both_cells_or, change_flips, change_sets, held_while, no_change_to, read_flips, read_flips_later, read_sets, read_wrong, rewrite_flips, rewrite_sets, stuck_at, wrong_cell
+from std.List use List, [], ◌∷◌
+from ram.Contract use Catches, Overlooks, Passes, healthy
+from ram.Proof use catches_right, overlooks_right, passes_right
+from std.Bool use false, true
+from std.Path use refl
+
+abbrev test : List Sweep
+test = up (w false ∷ []) ∷ up (r false ∷ w true ∷ []) ∷ down (r true ∷ w false ∷ []) ∷ down (r false ∷ w true ∷ []) ∷ up (r true ∷ w false ∷ []) ∷ down (r false ∷ []) ∷ []
+
+good_memory_passes : Passes test healthy
+good_memory_passes = passes_right test healthy refl
+
+catches-stuck_at-0 : Catches test (stuck_at false)
+catches-stuck_at-0 = catches_right test (stuck_at false) refl
+
+catches-stuck_at-1 : Catches test (stuck_at true)
+catches-stuck_at-1 = catches_right test (stuck_at true) refl
+
+catches-no_change_to-0 : Catches test (no_change_to false)
+catches-no_change_to-0 = catches_right test (no_change_to false) refl
+
+catches-no_change_to-1 : Catches test (no_change_to true)
+catches-no_change_to-1 = catches_right test (no_change_to true) refl
+
+catches-wrong_cell : Catches test (wrong_cell)
+catches-wrong_cell = catches_right test (wrong_cell) refl
+
+catches-both_cells_and : Catches test (both_cells_and)
+catches-both_cells_and = catches_right test (both_cells_and) refl
+
+catches-both_cells_or : Catches test (both_cells_or)
+catches-both_cells_or = catches_right test (both_cells_or) refl
+
+catches-change_flips-0 : Catches test (change_flips false)
+catches-change_flips-0 = catches_right test (change_flips false) refl
+
+catches-change_flips-1 : Catches test (change_flips true)
+catches-change_flips-1 = catches_right test (change_flips true) refl
+
+catches-change_sets-0-0 : Catches test (change_sets false false)
+catches-change_sets-0-0 = catches_right test (change_sets false false) refl
+
+catches-change_sets-0-1 : Catches test (change_sets false true)
+catches-change_sets-0-1 = catches_right test (change_sets false true) refl
+
+catches-change_sets-1-0 : Catches test (change_sets true false)
+catches-change_sets-1-0 = catches_right test (change_sets true false) refl
+
+catches-change_sets-1-1 : Catches test (change_sets true true)
+catches-change_sets-1-1 = catches_right test (change_sets true true) refl
+
+catches-held_while-0-0 : Catches test (held_while false false)
+catches-held_while-0-0 = catches_right test (held_while false false) refl
+
+catches-held_while-0-1 : Catches test (held_while false true)
+catches-held_while-0-1 = catches_right test (held_while false true) refl
+
+catches-held_while-1-0 : Catches test (held_while true false)
+catches-held_while-1-0 = catches_right test (held_while true false) refl
+
+catches-held_while-1-1 : Catches test (held_while true true)
+catches-held_while-1-1 = catches_right test (held_while true true) refl
+
+catches-read_flips-0 : Catches test (read_flips false)
+catches-read_flips-0 = catches_right test (read_flips false) refl
+
+catches-read_flips-1 : Catches test (read_flips true)
+catches-read_flips-1 = catches_right test (read_flips true) refl
+
+overlooks-read_flips_later-0-higher-00 : Overlooks test (read_flips_later false) false false false
+overlooks-read_flips_later-0-higher-00 = overlooks_right test (read_flips_later false) false false false refl refl
+
+overlooks-read_flips_later-0-higher-01 : Overlooks test (read_flips_later false) false false true
+overlooks-read_flips_later-0-higher-01 = overlooks_right test (read_flips_later false) false false true refl refl
+
+overlooks-read_flips_later-0-higher-10 : Overlooks test (read_flips_later false) false true false
+overlooks-read_flips_later-0-higher-10 = overlooks_right test (read_flips_later false) false true false refl refl
+
+overlooks-read_flips_later-0-higher-11 : Overlooks test (read_flips_later false) false true true
+overlooks-read_flips_later-0-higher-11 = overlooks_right test (read_flips_later false) false true true refl refl
+
+overlooks-read_flips_later-0-lower-00 : Overlooks test (read_flips_later false) true false false
+overlooks-read_flips_later-0-lower-00 = overlooks_right test (read_flips_later false) true false false refl refl
+
+overlooks-read_flips_later-0-lower-01 : Overlooks test (read_flips_later false) true false true
+overlooks-read_flips_later-0-lower-01 = overlooks_right test (read_flips_later false) true false true refl refl
+
+overlooks-read_flips_later-0-lower-10 : Overlooks test (read_flips_later false) true true false
+overlooks-read_flips_later-0-lower-10 = overlooks_right test (read_flips_later false) true true false refl refl
+
+overlooks-read_flips_later-0-lower-11 : Overlooks test (read_flips_later false) true true true
+overlooks-read_flips_later-0-lower-11 = overlooks_right test (read_flips_later false) true true true refl refl
+
+overlooks-read_flips_later-1-higher-00 : Overlooks test (read_flips_later true) false false false
+overlooks-read_flips_later-1-higher-00 = overlooks_right test (read_flips_later true) false false false refl refl
+
+overlooks-read_flips_later-1-higher-01 : Overlooks test (read_flips_later true) false false true
+overlooks-read_flips_later-1-higher-01 = overlooks_right test (read_flips_later true) false false true refl refl
+
+overlooks-read_flips_later-1-higher-10 : Overlooks test (read_flips_later true) false true false
+overlooks-read_flips_later-1-higher-10 = overlooks_right test (read_flips_later true) false true false refl refl
+
+overlooks-read_flips_later-1-higher-11 : Overlooks test (read_flips_later true) false true true
+overlooks-read_flips_later-1-higher-11 = overlooks_right test (read_flips_later true) false true true refl refl
+
+overlooks-read_flips_later-1-lower-00 : Overlooks test (read_flips_later true) true false false
+overlooks-read_flips_later-1-lower-00 = overlooks_right test (read_flips_later true) true false false refl refl
+
+overlooks-read_flips_later-1-lower-01 : Overlooks test (read_flips_later true) true false true
+overlooks-read_flips_later-1-lower-01 = overlooks_right test (read_flips_later true) true false true refl refl
+
+overlooks-read_flips_later-1-lower-10 : Overlooks test (read_flips_later true) true true false
+overlooks-read_flips_later-1-lower-10 = overlooks_right test (read_flips_later true) true true false refl refl
+
+overlooks-read_flips_later-1-lower-11 : Overlooks test (read_flips_later true) true true true
+overlooks-read_flips_later-1-lower-11 = overlooks_right test (read_flips_later true) true true true refl refl
+
+catches-read_wrong-0 : Catches test (read_wrong false)
+catches-read_wrong-0 = catches_right test (read_wrong false) refl
+
+catches-read_wrong-1 : Catches test (read_wrong true)
+catches-read_wrong-1 = catches_right test (read_wrong true) refl
+
+overlooks-rewrite_flips-0-higher-01 : Overlooks test (rewrite_flips false) false false true
+overlooks-rewrite_flips-0-higher-01 = overlooks_right test (rewrite_flips false) false false true refl refl
+
+overlooks-rewrite_flips-0-higher-11 : Overlooks test (rewrite_flips false) false true true
+overlooks-rewrite_flips-0-higher-11 = overlooks_right test (rewrite_flips false) false true true refl refl
+
+overlooks-rewrite_flips-0-lower-01 : Overlooks test (rewrite_flips false) true false true
+overlooks-rewrite_flips-0-lower-01 = overlooks_right test (rewrite_flips false) true false true refl refl
+
+overlooks-rewrite_flips-0-lower-11 : Overlooks test (rewrite_flips false) true true true
+overlooks-rewrite_flips-0-lower-11 = overlooks_right test (rewrite_flips false) true true true refl refl
+
+overlooks-rewrite_flips-1-higher-00 : Overlooks test (rewrite_flips true) false false false
+overlooks-rewrite_flips-1-higher-00 = overlooks_right test (rewrite_flips true) false false false refl refl
+
+overlooks-rewrite_flips-1-higher-01 : Overlooks test (rewrite_flips true) false false true
+overlooks-rewrite_flips-1-higher-01 = overlooks_right test (rewrite_flips true) false false true refl refl
+
+overlooks-rewrite_flips-1-higher-10 : Overlooks test (rewrite_flips true) false true false
+overlooks-rewrite_flips-1-higher-10 = overlooks_right test (rewrite_flips true) false true false refl refl
+
+overlooks-rewrite_flips-1-higher-11 : Overlooks test (rewrite_flips true) false true true
+overlooks-rewrite_flips-1-higher-11 = overlooks_right test (rewrite_flips true) false true true refl refl
+
+overlooks-rewrite_flips-1-lower-00 : Overlooks test (rewrite_flips true) true false false
+overlooks-rewrite_flips-1-lower-00 = overlooks_right test (rewrite_flips true) true false false refl refl
+
+overlooks-rewrite_flips-1-lower-01 : Overlooks test (rewrite_flips true) true false true
+overlooks-rewrite_flips-1-lower-01 = overlooks_right test (rewrite_flips true) true false true refl refl
+
+overlooks-rewrite_flips-1-lower-10 : Overlooks test (rewrite_flips true) true true false
+overlooks-rewrite_flips-1-lower-10 = overlooks_right test (rewrite_flips true) true true false refl refl
+
+overlooks-rewrite_flips-1-lower-11 : Overlooks test (rewrite_flips true) true true true
+overlooks-rewrite_flips-1-lower-11 = overlooks_right test (rewrite_flips true) true true true refl refl
+
+catches-read_sets-0-0 : Catches test (read_sets false false)
+catches-read_sets-0-0 = catches_right test (read_sets false false) refl
+
+catches-read_sets-0-1 : Catches test (read_sets false true)
+catches-read_sets-0-1 = catches_right test (read_sets false true) refl
+
+catches-read_sets-1-0 : Catches test (read_sets true false)
+catches-read_sets-1-0 = catches_right test (read_sets true false) refl
+
+catches-read_sets-1-1 : Catches test (read_sets true true)
+catches-read_sets-1-1 = catches_right test (read_sets true true) refl
+
+overlooks-rewrite_sets-0-0-higher-00 : Overlooks test (rewrite_sets false false) false false false
+overlooks-rewrite_sets-0-0-higher-00 = overlooks_right test (rewrite_sets false false) false false false refl refl
+
+overlooks-rewrite_sets-0-0-higher-01 : Overlooks test (rewrite_sets false false) false false true
+overlooks-rewrite_sets-0-0-higher-01 = overlooks_right test (rewrite_sets false false) false false true refl refl
+
+overlooks-rewrite_sets-0-0-higher-10 : Overlooks test (rewrite_sets false false) false true false
+overlooks-rewrite_sets-0-0-higher-10 = overlooks_right test (rewrite_sets false false) false true false refl refl
+
+overlooks-rewrite_sets-0-0-higher-11 : Overlooks test (rewrite_sets false false) false true true
+overlooks-rewrite_sets-0-0-higher-11 = overlooks_right test (rewrite_sets false false) false true true refl refl
+
+overlooks-rewrite_sets-0-0-lower-00 : Overlooks test (rewrite_sets false false) true false false
+overlooks-rewrite_sets-0-0-lower-00 = overlooks_right test (rewrite_sets false false) true false false refl refl
+
+overlooks-rewrite_sets-0-0-lower-01 : Overlooks test (rewrite_sets false false) true false true
+overlooks-rewrite_sets-0-0-lower-01 = overlooks_right test (rewrite_sets false false) true false true refl refl
+
+overlooks-rewrite_sets-0-0-lower-10 : Overlooks test (rewrite_sets false false) true true false
+overlooks-rewrite_sets-0-0-lower-10 = overlooks_right test (rewrite_sets false false) true true false refl refl
+
+overlooks-rewrite_sets-0-0-lower-11 : Overlooks test (rewrite_sets false false) true true true
+overlooks-rewrite_sets-0-0-lower-11 = overlooks_right test (rewrite_sets false false) true true true refl refl
+
+overlooks-rewrite_sets-0-1-higher-10 : Overlooks test (rewrite_sets false true) false true false
+overlooks-rewrite_sets-0-1-higher-10 = overlooks_right test (rewrite_sets false true) false true false refl refl
+
+overlooks-rewrite_sets-0-1-higher-11 : Overlooks test (rewrite_sets false true) false true true
+overlooks-rewrite_sets-0-1-higher-11 = overlooks_right test (rewrite_sets false true) false true true refl refl
+
+overlooks-rewrite_sets-0-1-lower-00 : Overlooks test (rewrite_sets false true) true false false
+overlooks-rewrite_sets-0-1-lower-00 = overlooks_right test (rewrite_sets false true) true false false refl refl
+
+overlooks-rewrite_sets-0-1-lower-01 : Overlooks test (rewrite_sets false true) true false true
+overlooks-rewrite_sets-0-1-lower-01 = overlooks_right test (rewrite_sets false true) true false true refl refl
+
+overlooks-rewrite_sets-0-1-lower-10 : Overlooks test (rewrite_sets false true) true true false
+overlooks-rewrite_sets-0-1-lower-10 = overlooks_right test (rewrite_sets false true) true true false refl refl
+
+overlooks-rewrite_sets-0-1-lower-11 : Overlooks test (rewrite_sets false true) true true true
+overlooks-rewrite_sets-0-1-lower-11 = overlooks_right test (rewrite_sets false true) true true true refl refl
+
+overlooks-rewrite_sets-1-0-higher-00 : Overlooks test (rewrite_sets true false) false false false
+overlooks-rewrite_sets-1-0-higher-00 = overlooks_right test (rewrite_sets true false) false false false refl refl
+
+overlooks-rewrite_sets-1-0-higher-01 : Overlooks test (rewrite_sets true false) false false true
+overlooks-rewrite_sets-1-0-higher-01 = overlooks_right test (rewrite_sets true false) false false true refl refl
+
+overlooks-rewrite_sets-1-0-higher-10 : Overlooks test (rewrite_sets true false) false true false
+overlooks-rewrite_sets-1-0-higher-10 = overlooks_right test (rewrite_sets true false) false true false refl refl
+
+overlooks-rewrite_sets-1-0-higher-11 : Overlooks test (rewrite_sets true false) false true true
+overlooks-rewrite_sets-1-0-higher-11 = overlooks_right test (rewrite_sets true false) false true true refl refl
+
+overlooks-rewrite_sets-1-0-lower-00 : Overlooks test (rewrite_sets true false) true false false
+overlooks-rewrite_sets-1-0-lower-00 = overlooks_right test (rewrite_sets true false) true false false refl refl
+
+overlooks-rewrite_sets-1-0-lower-01 : Overlooks test (rewrite_sets true false) true false true
+overlooks-rewrite_sets-1-0-lower-01 = overlooks_right test (rewrite_sets true false) true false true refl refl
+
+overlooks-rewrite_sets-1-0-lower-10 : Overlooks test (rewrite_sets true false) true true false
+overlooks-rewrite_sets-1-0-lower-10 = overlooks_right test (rewrite_sets true false) true true false refl refl
+
+overlooks-rewrite_sets-1-0-lower-11 : Overlooks test (rewrite_sets true false) true true true
+overlooks-rewrite_sets-1-0-lower-11 = overlooks_right test (rewrite_sets true false) true true true refl refl
+
+overlooks-rewrite_sets-1-1-higher-00 : Overlooks test (rewrite_sets true true) false false false
+overlooks-rewrite_sets-1-1-higher-00 = overlooks_right test (rewrite_sets true true) false false false refl refl
+
+overlooks-rewrite_sets-1-1-higher-01 : Overlooks test (rewrite_sets true true) false false true
+overlooks-rewrite_sets-1-1-higher-01 = overlooks_right test (rewrite_sets true true) false false true refl refl
+
+overlooks-rewrite_sets-1-1-higher-10 : Overlooks test (rewrite_sets true true) false true false
+overlooks-rewrite_sets-1-1-higher-10 = overlooks_right test (rewrite_sets true true) false true false refl refl
+
+overlooks-rewrite_sets-1-1-higher-11 : Overlooks test (rewrite_sets true true) false true true
+overlooks-rewrite_sets-1-1-higher-11 = overlooks_right test (rewrite_sets true true) false true true refl refl
+
+overlooks-rewrite_sets-1-1-lower-00 : Overlooks test (rewrite_sets true true) true false false
+overlooks-rewrite_sets-1-1-lower-00 = overlooks_right test (rewrite_sets true true) true false false refl refl
+
+overlooks-rewrite_sets-1-1-lower-01 : Overlooks test (rewrite_sets true true) true false true
+overlooks-rewrite_sets-1-1-lower-01 = overlooks_right test (rewrite_sets true true) true false true refl refl
+
+overlooks-rewrite_sets-1-1-lower-10 : Overlooks test (rewrite_sets true true) true true false
+overlooks-rewrite_sets-1-1-lower-10 = overlooks_right test (rewrite_sets true true) true true false refl refl
+
+overlooks-rewrite_sets-1-1-lower-11 : Overlooks test (rewrite_sets true true) true true true
+overlooks-rewrite_sets-1-1-lower-11 = overlooks_right test (rewrite_sets true true) true true true refl refl
