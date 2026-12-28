@@ -1,0 +1,316 @@
+-- What Decide finds for two cells holds for every memory: any number of cells, the two cells at any addresses, any bits at
+-- power-up, any test and any fault between two cells.
+from ram.Contract use Catches, Cell, Fault, Memory, Overlooks, Passes, Step, Sweep, aggressor, down, downward,
+    fault_step, good_step, march, power_up, put, step_at, steps_at, sweep, up, upward, victim
+from ram.Decide use both, catches, fair, good_march, good_steps, noticed, pair_march, pair_steps, pair_sweep, steps_of
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.Decide use dec_lt, ℕ_discrete
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- 1. One step: what it does to the two cells, and to any other one.
+
+if_true : {A : Type 0} (b : Bool) (x y : A) → b ≡ true → cond b x y ≡ x
+if_true b x y h = ap (λ c. cond c x y) h
+
+if_false : {A : Type 0} (b : Bool) (x y : A) → b ≡ false → cond b x y ≡ y
+if_false b x y h = ap (λ c. cond c x y) h
+
+same : (x : ℕ) → eqb x x ≡ true
+same x = (eqb-eq-true_iff x x).1 refl
+
+differ : (x y : ℕ) → (x ≡ y → ⊥) → eqb x y ≡ false
+differ x y h = (eqb-eq-false_iff x y).1 h
+
+abbrev pair_at : (a v : ℕ) → Memory → Cell × Cell
+pair_at a v m = (m a, m v)
+
+pair_at-put : (a v : ℕ) → (a ≡ v → ⊥) → (pair : Cell × Cell) (m : Memory) → pair_at a v (put a v pair m) ≡ pair
+pair_at-put a v apart pair m = λ i. (first i, second i)
+  where
+    first : put a v pair m a ≡ pair.0
+    first = if_true (eqb a a) _ _ (same a)
+    second : put a v pair m v ≡ pair.1
+    second = if_false (eqb v a) _ _ (differ v a λ h. apart (sym h)) ∙ if_true (eqb v v) _ _ (same v)
+
+put_elsewhere : (a v y : ℕ) → (y ≡ a → ⊥) → (y ≡ v → ⊥) → (pair : Cell × Cell) (m : Memory) → put a v pair m y ≡ m y
+put_elsewhere a v y ya yv pair m = if_false (eqb y a) _ _ (differ y a ya) ∙ if_false (eqb y v) _ _ (differ y v yv)
+
+step_at-aggressor : (f : Fault) (a v : ℕ) → (a ≡ v → ⊥) → (step : Step) (m : Memory)
+    → pair_at a v (step_at f a v a step m) ≡ fault_step f aggressor step (pair_at a v m)
+step_at-aggressor f a v apart step m =
+    ap (pair_at a v) (if_true (eqb a a) _ _ (same a)) ∙ pair_at-put a v apart (fault_step f aggressor step (m a, m v)) m
+
+step_at-victim : (f : Fault) (a v : ℕ) → (a ≡ v → ⊥) → (step : Step) (m : Memory)
+    → pair_at a v (step_at f a v v step m) ≡ fault_step f victim step (pair_at a v m)
+step_at-victim f a v apart step m =
+    ap (pair_at a v) (if_false (eqb v a) _ _ (differ v a λ h. apart (sym h)) ∙ if_true (eqb v v) _ _ (same v))
+      ∙ pair_at-put a v apart (fault_step f victim step (m a, m v)) m
+
+-- a step at an address that is neither a nor v
+step_at-other : (f : Fault) (a v x : ℕ) → (x ≡ a → ⊥) → (x ≡ v → ⊥) → (step : Step) (m : Memory) (y : ℕ)
+    → step_at f a v x step m y ≡ cond (eqb y x) (good_step step (m y)) (m y)
+step_at-other f a v x xa xv step m y =
+    ap (λ (k : Memory). k y) (if_false (eqb x a) _ _ (differ x a xa) ∙ if_false (eqb x v) _ _ (differ x v xv))
+
+step_at-elsewhere : (f : Fault) (a v x : ℕ) → (x ≡ a → ⊥) → (x ≡ v → ⊥) → (step : Step) (m : Memory)
+    → pair_at a v (step_at f a v x step m) ≡ pair_at a v m
+step_at-elsewhere f a v x xa xv step m = λ i. (first i, second i)
+  where
+    first : step_at f a v x step m a ≡ m a
+    first = step_at-other f a v x xa xv step m a ∙ if_false (eqb a x) _ _ (differ a x λ h. xa (sym h))
+    second : step_at f a v x step m v ≡ m v
+    second = step_at-other f a v x xa xv step m v ∙ if_false (eqb v x) _ _ (differ v x λ h. xv (sym h))
+
+-- a cell y that is neither of the two only notices the steps at its own address
+step_at-good : (f : Fault) (a v y : ℕ) → (y ≡ a → ⊥) → (y ≡ v → ⊥) → (step : Step) (m : Memory)
+    → step_at f a v y step m y ≡ good_step step (m y)
+step_at-good f a v y ya yv step m = step_at-other f a v y ya yv step m y ∙ if_true (eqb y y) _ _ (same y)
+
+step_at-quiet : (f : Fault) (a v x y : ℕ) → (y ≡ a → ⊥) → (y ≡ v → ⊥) → (x ≡ y → ⊥) → (step : Step) (m : Memory)
+    → step_at f a v x step m y ≡ m y
+step_at-quiet f a v x y ya yv xy step m = go (ℕ_discrete x a) (ℕ_discrete x v)
+  where
+    go : Dec (x ≡ a) → Dec (x ≡ v) → step_at f a v x step m y ≡ m y
+    go (yes xa) _ =
+        ap (λ (k : Memory). k y) (if_true (eqb x a) _ _ ((eqb-eq-true_iff x a).1 xa)) ∙ put_elsewhere a v y ya yv _ m
+    go (no xa) (yes xv) =
+        ap (λ (k : Memory). k y)
+          (if_false (eqb x a) _ _ (differ x a xa) ∙ if_true (eqb x v) _ _ ((eqb-eq-true_iff x v).1 xv))
+          ∙ put_elsewhere a v y ya yv _ m
+    go (no xa) (no xv) = step_at-other f a v x xa xv step m y ∙ if_false (eqb y x) _ _ (differ y x λ h. xy (sym h))
+
+-- 2. The steps of a sweep at one address.
+
+steps_at-aggressor : (f : Fault) (a v : ℕ) → (a ≡ v → ⊥) → (steps : List Step) (m : Memory)
+    → pair_at a v (steps_at f a v a steps m) ≡ pair_steps f aggressor steps (pair_at a v m)
+steps_at-aggressor f a v apart [] m = refl
+steps_at-aggressor f a v apart (step ∷ steps) m =
+    steps_at-aggressor f a v apart steps (step_at f a v a step m)
+      ∙ ap (pair_steps f aggressor steps) (step_at-aggressor f a v apart step m)
+
+steps_at-victim : (f : Fault) (a v : ℕ) → (a ≡ v → ⊥) → (steps : List Step) (m : Memory)
+    → pair_at a v (steps_at f a v v steps m) ≡ pair_steps f victim steps (pair_at a v m)
+steps_at-victim f a v apart [] m = refl
+steps_at-victim f a v apart (step ∷ steps) m =
+    steps_at-victim f a v apart steps (step_at f a v v step m)
+      ∙ ap (pair_steps f victim steps) (step_at-victim f a v apart step m)
+
+steps_at-elsewhere : (f : Fault) (a v x : ℕ) → (x ≡ a → ⊥) → (x ≡ v → ⊥) → (steps : List Step) (m : Memory)
+    → pair_at a v (steps_at f a v x steps m) ≡ pair_at a v m
+steps_at-elsewhere f a v x xa xv [] m = refl
+steps_at-elsewhere f a v x xa xv (step ∷ steps) m =
+    steps_at-elsewhere f a v x xa xv steps (step_at f a v x step m) ∙ step_at-elsewhere f a v x xa xv step m
+
+steps_at-good : (f : Fault) (a v y : ℕ) → (y ≡ a → ⊥) → (y ≡ v → ⊥) → (steps : List Step) (m : Memory)
+    → steps_at f a v y steps m y ≡ good_steps steps (m y)
+steps_at-good f a v y ya yv [] m = refl
+steps_at-good f a v y ya yv (step ∷ steps) m =
+    steps_at-good f a v y ya yv steps (step_at f a v y step m) ∙ ap (good_steps steps) (step_at-good f a v y ya yv step m)
+
+steps_at-quiet : (f : Fault) (a v x y : ℕ) → (y ≡ a → ⊥) → (y ≡ v → ⊥) → (x ≡ y → ⊥) → (steps : List Step) (m : Memory)
+    → steps_at f a v x steps m y ≡ m y
+steps_at-quiet f a v x y ya yv xy [] m = refl
+steps_at-quiet f a v x y ya yv xy (step ∷ steps) m =
+    steps_at-quiet f a v x y ya yv xy steps (step_at f a v x step m) ∙ step_at-quiet f a v x y ya yv xy step m
+
+-- 3. A sweep over n addresses, as seen through a view of the memory that only one or two of the addresses change.
+
+mod _ {P : Type 0} (view : Memory → P) (visit : ℕ → Memory → Memory) where
+  Keeps : ℕ → Type 0
+  Keeps x = (m : Memory) → view (visit x m) ≡ view m
+
+  Does : ℕ → (P → P) → Type 0
+  Does x g = (m : Memory) → view (visit x m) ≡ g (view m)
+
+  up_none : (n : ℕ) → ((x : ℕ) → x < n → Keeps x) → (m : Memory) → view (upward n visit m) ≡ view m
+  unfolding Keeps
+  up_none zero keeps m = refl
+  up_none (suc n) keeps m = keeps n omega (upward n visit m) ∙ up_none n (λ x h. keeps x omega) m
+
+  up_one : (n p : ℕ) (g : P → P) → p < n → ((x : ℕ) → x < n → (x ≡ p → ⊥) → Keeps x) → Does p g
+      → (m : Memory) → view (upward n visit m) ≡ g (view m)
+  unfolding Keeps Does
+  up_one zero p g inside keeps does m = absurd omega
+  up_one (suc n) p g inside keeps does m =
+      go (λ i. up_one n p g i (λ x l. keeps x omega) does m) (ℕ_discrete n p)
+    where
+      go : (p < n → view (upward n visit m) ≡ g (view m)) → Dec (n ≡ p) → view (visit n (upward n visit m)) ≡ g (view m)
+      go _ (yes h) = subst (λ x. view (visit x (upward n visit m)) ≡ g (view (upward n visit m))) (sym h) (does _)
+          ∙ ap g (up_none n (λ x l. keeps x omega omega) m)
+      go before (no h) = keeps n omega h _ ∙ before omega
+
+  up_two : (n p q : ℕ) (g h : P → P) → p < q → q < n → ((x : ℕ) → x < n → (x ≡ p → ⊥) → (x ≡ q → ⊥) → Keeps x)
+      → Does p g → Does q h → (m : Memory) → view (upward n visit m) ≡ h (g (view m))
+  unfolding Keeps Does
+  up_two zero p q g h order inside keeps does_p does_q m = absurd omega
+  up_two (suc n) p q g h order inside keeps does_p does_q m =
+      go (λ i. up_two n p q g h order i (λ x l. keeps x omega) does_p does_q m) (ℕ_discrete n q)
+    where
+      go : (q < n → view (upward n visit m) ≡ h (g (view m))) → Dec (n ≡ q)
+          → view (visit n (upward n visit m)) ≡ h (g (view m))
+      go _ (yes e) = subst (λ x. view (visit x (upward n visit m)) ≡ h (view (upward n visit m))) (sym e) (does_q _)
+          ∙ ap h (up_one n p g omega (λ x l other. keeps x omega other omega) does_p m)
+      go before (no e) = keeps n omega omega e _ ∙ before omega
+
+  down_none : (n : ℕ) → ((x : ℕ) → x < n → Keeps x) → (m : Memory) → view (downward n visit m) ≡ view m
+  unfolding Keeps
+  down_none zero keeps m = refl
+  down_none (suc n) keeps m = down_none n (λ x h. keeps x omega) (visit n m) ∙ keeps n omega m
+
+  down_one : (n p : ℕ) (g : P → P) → p < n → ((x : ℕ) → x < n → (x ≡ p → ⊥) → Keeps x) → Does p g
+      → (m : Memory) → view (downward n visit m) ≡ g (view m)
+  unfolding Keeps Does
+  down_one zero p g inside keeps does m = absurd omega
+  down_one (suc n) p g inside keeps does m =
+      go (λ i. down_one n p g i (λ x l. keeps x omega) does (visit n m)) (ℕ_discrete n p)
+    where
+      go : (p < n → view (downward n visit (visit n m)) ≡ g (view (visit n m))) → Dec (n ≡ p)
+          → view (downward n visit (visit n m)) ≡ g (view m)
+      go _ (yes h) = down_none n (λ x l. keeps x omega omega) (visit n m)
+          ∙ subst (λ x. view (visit x m) ≡ g (view m)) (sym h) (does m)
+      go after (no h) = after omega ∙ ap g (keeps n omega h m)
+
+  down_two : (n p q : ℕ) (g h : P → P) → p < q → q < n → ((x : ℕ) → x < n → (x ≡ p → ⊥) → (x ≡ q → ⊥) → Keeps x)
+      → Does p g → Does q h → (m : Memory) → view (downward n visit m) ≡ g (h (view m))
+  unfolding Keeps Does
+  down_two zero p q g h order inside keeps does_p does_q m = absurd omega
+  down_two (suc n) p q g h order inside keeps does_p does_q m =
+      go (λ i. down_two n p q g h order i (λ x l. keeps x omega) does_p does_q (visit n m)) (ℕ_discrete n q)
+    where
+      go : (q < n → view (downward n visit (visit n m)) ≡ g (h (view (visit n m)))) → Dec (n ≡ q)
+          → view (downward n visit (visit n m)) ≡ g (h (view m))
+      go _ (yes e) = down_one n p g omega (λ x l other. keeps x omega other omega) does_p (visit n m)
+          ∙ ap g (subst (λ x. view (visit x m) ≡ h (view m)) (sym e) (does_q m))
+      go after (no e) = after omega ∙ ap (λ z. g (h z)) (keeps n omega omega e m)
+
+-- 4. The whole test, seen from the two cells and from any other one.
+
+sweep_pair : (n : ℕ) (f : Fault) (a v : ℕ) (lower : Bool) → cond lower (a < v) (v < a) → a < n → v < n
+    → (s : Sweep) (m : Memory) → pair_at a v (sweep n f a v s m) ≡ pair_sweep f lower s (pair_at a v m)
+unfolding Keeps Does
+sweep_pair n f a v true order an vn (up steps) m =
+    up_two (pair_at a v) (λ x. steps_at f a v x steps) n a v (pair_steps f aggressor steps) (pair_steps f victim steps)
+      order vn (λ x _ xa xv. steps_at-elsewhere f a v x xa xv steps)
+      (steps_at-aggressor f a v omega steps) (steps_at-victim f a v omega steps) m
+sweep_pair n f a v false order an vn (up steps) m =
+    up_two (pair_at a v) (λ x. steps_at f a v x steps) n v a (pair_steps f victim steps) (pair_steps f aggressor steps)
+      order an (λ x _ xv xa. steps_at-elsewhere f a v x xa xv steps)
+      (steps_at-victim f a v omega steps) (steps_at-aggressor f a v omega steps) m
+sweep_pair n f a v true order an vn (down steps) m =
+    down_two (pair_at a v) (λ x. steps_at f a v x steps) n a v (pair_steps f aggressor steps) (pair_steps f victim steps)
+      order vn (λ x _ xa xv. steps_at-elsewhere f a v x xa xv steps)
+      (steps_at-aggressor f a v omega steps) (steps_at-victim f a v omega steps) m
+sweep_pair n f a v false order an vn (down steps) m =
+    down_two (pair_at a v) (λ x. steps_at f a v x steps) n v a (pair_steps f victim steps) (pair_steps f aggressor steps)
+      order an (λ x _ xv xa. steps_at-elsewhere f a v x xa xv steps)
+      (steps_at-victim f a v omega steps) (steps_at-aggressor f a v omega steps) m
+
+march_pair : (n : ℕ) (f : Fault) (a v : ℕ) (lower : Bool) → cond lower (a < v) (v < a) → a < n → v < n
+    → (test : List Sweep) (m : Memory) → pair_at a v (march n f a v test m) ≡ pair_march f lower test (pair_at a v m)
+march_pair n f a v lower order an vn [] m = refl
+march_pair n f a v lower order an vn (s ∷ test) m =
+    march_pair n f a v lower order an vn test (sweep n f a v s m)
+      ∙ ap (pair_march f lower test) (sweep_pair n f a v lower order an vn s m)
+
+sweep_good : (n : ℕ) (f : Fault) (a v y : ℕ) → (y ≡ a → ⊥) → (y ≡ v → ⊥) → y < n
+    → (s : Sweep) (m : Memory) → sweep n f a v s m y ≡ good_steps (steps_of s) (m y)
+unfolding Keeps Does
+sweep_good n f a v y ya yv yn (up steps) m =
+    up_one (λ k. k y) (λ x. steps_at f a v x steps) n y (good_steps steps) yn (λ x _ xy. steps_at-quiet f a v x y ya yv xy steps)
+      (steps_at-good f a v y ya yv steps) m
+sweep_good n f a v y ya yv yn (down steps) m =
+    down_one (λ k. k y) (λ x. steps_at f a v x steps) n y (good_steps steps) yn (λ x _ xy. steps_at-quiet f a v x y ya yv xy steps)
+      (steps_at-good f a v y ya yv steps) m
+
+march-good : (n : ℕ) (f : Fault) (a v y : ℕ) → (y ≡ a → ⊥) → (y ≡ v → ⊥) → y < n
+    → (test : List Sweep) (m : Memory) → march n f a v test m y ≡ good_march test (m y)
+march-good n f a v y ya yv yn [] m = refl
+march-good n f a v y ya yv yn (s ∷ test) m =
+    march-good n f a v y ya yv yn test (sweep n f a v s m) ∙ ap (good_march test) (sweep_good n f a v y ya yv yn s m)
+
+-- 5. Together.
+
+of_both : (p : Bool → Bool) → both p ≡ true → (b : Bool) → p b ≡ true
+of_both p h b = go (p false) (p true) refl refl h b
+  where
+    go : (x y : Bool) → p false ≡ x → p true ≡ y → (x && y) ≡ true → (b : Bool) → p b ≡ true
+    go true true pf pt _ false = pf
+    go true true pf pt _ true = pt
+    go true false pf pt h b = absurd (std.Bool.false≢true h)
+    go false y pf pt h b = absurd (std.Bool.false≢true h)
+
+of_all : (p : Bool → Bool → Bool → Bool) → both (λ x. both λ y. both λ z. p x y z) ≡ true → (x y z : Bool) → p x y z ≡ true
+of_all p h x y z = of_both (p x y) (of_both (λ y. both λ z. p x y z) (of_both (λ x. both λ y. both λ z. p x y z) h x) y) z
+
+-- If Decide says that a test catches a fault, it does so in a memory of any size.
+pub catches_right : (test : List Sweep) (f : Fault) → catches test f ≡ true → Catches test f
+unfolding Catches
+catches_right test f h n a v an vn apart bits = go (dec_lt a v)
+  where
+    seen : (lower : Bool) → noticed test f lower (bits a) (bits v) ≡ true
+    seen lower = of_all (noticed test f) h lower (bits a) (bits v)
+    out : Memory
+    out = march n f a v test (power_up bits)
+    pick : (x y : Bool) → (out a).1 ≡ x → (out v).1 ≡ y → (x || y) ≡ true → (x : ℕ) × (x < n) × ((out x).1 ≡ true)
+    pick true y first _ _ = (a, an, first)
+    pick false true _ second _ = (v, vn, second)
+    pick false false _ _ no_way = absurd (std.Bool.false≢true no_way)
+    found : (lower : Bool) → cond lower (a < v) (v < a) → (x : ℕ) × (x < n) × ((out x).1 ≡ true)
+    found lower order =
+        pick (out a).1 (out v).1 refl refl
+          (ap (λ (p : Cell × Cell). p.0.1 || p.1.1) (march_pair n f a v lower order an vn test (power_up bits)) ∙ seen lower)
+    go : Dec (a < v) → (x : ℕ) × (x < n) × ((out x).1 ≡ true)
+    go (yes order) = found true order
+    go (no order) = found false omega
+
+-- If Decide says that a test overlooks a fault at one order of the addresses and some bits at power-up, it does so in a
+-- memory of any size.
+pub overlooks_right : (test : List Sweep) (f : Fault) (lower bit_a bit_v : Bool)
+    → fair test ≡ true → noticed test f lower bit_a bit_v ≡ false → Overlooks test f lower bit_a bit_v
+unfolding Overlooks
+overlooks_right test f lower bit_a bit_v good unseen n a v an vn order bits is_a is_v y yn = go (ℕ_discrete y a) (ℕ_discrete y v)
+  where
+    out : Memory
+    out = march n f a v test (power_up bits)
+    neither : ((out a).1 || (out v).1) ≡ false
+    neither = ap (λ (p : Cell × Cell). p.0.1 || p.1.1) (march_pair n f a v lower order an vn test (power_up bits))
+        ∙ (λ i. noticed test f lower (is_a i) (is_v i)) ∙ unseen
+    left : (x z : Bool) → (x || z) ≡ false → x ≡ false
+    left false z _ = refl
+    left true z h = h
+    right : (x z : Bool) → (x || z) ≡ false → z ≡ false
+    right false z h = h
+    right true z h = absurd (std.Bool.true≢false h)
+    flip : (x : Bool) → not x ≡ true → x ≡ false
+    flip false _ = refl
+    flip true h = sym h
+    go : Dec (y ≡ a) → Dec (y ≡ v) → (out y).1 ≡ false
+    go (yes h) _ = ap (λ x. (out x).1) h ∙ left _ _ neither
+    go (no _) (yes h) = ap (λ x. (out x).1) h ∙ right _ _ neither
+    go (no ya) (no yv) = ap (λ (c : Cell). c.1) (march-good n f a v y ya yv yn test (power_up bits))
+        ∙ flip _ (of_both (λ bit. not (good_march test (bit, false)).1) good (bits y))
+
+-- If the two cells never notice anything, and the test is fair to the others, then no read comes out wrong at all.
+abbrev pub passes : List Sweep → Fault → Bool
+passes test f = fair test && both λ lower. both λ bit_a. both λ bit_v. not (noticed test f lower bit_a bit_v)
+
+pub passes_right : (test : List Sweep) (f : Fault) → passes test f ≡ true → Passes test f
+unfolding Passes Overlooks
+passes_right test f h n a v an vn apart bits = go (dec_lt a v)
+  where
+    split : (x y : Bool) → (x && y) ≡ true → (x ≡ true) × (y ≡ true)
+    split true y e = (refl, e)
+    split false y e = absurd (std.Bool.false≢true e)
+    flip : (x : Bool) → not x ≡ true → x ≡ false
+    flip false _ = refl
+    flip true e = sym e
+    unseen : (lower : Bool) → noticed test f lower (bits a) (bits v) ≡ false
+    unseen lower = flip _ (of_all (λ x y z. not (noticed test f x y z)) (split _ _ h).1 lower (bits a) (bits v))
+    go : Dec (a < v) → (x : ℕ) → x < n → (march n f a v test (power_up bits) x).1 ≡ false
+    go (yes order) =
+        overlooks_right test f true (bits a) (bits v) (split _ _ h).0 (unseen true) n a v an vn order bits refl refl
+    go (no order) =
+        overlooks_right test f false (bits a) (bits v) (split _ _ h).0 (unseen false) n a v an vn omega bits refl refl

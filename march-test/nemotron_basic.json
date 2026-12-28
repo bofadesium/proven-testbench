@@ -1,0 +1,1031 @@
+{
+ "model": "nvidia/Nemotron-3.5-Super-VL",
+ "runs": [
+  {
+   "batch": 1,
+   "solved": "up(w0) up(r0,w1,w0,r0) up(w1) up(r1,w0,w1,r1) down(r1,w0,w1,r1) down(w0) down(r0,w1,w0,r0) up(w0) down(r0,w1) up(w1) down(r1,w0) down(w1) up(r1,w0) down(w0) up(r0,w1)",
+   "steps": 31,
+   "cost": 0.0431,
+   "tries": [
+    {
+     "answer": "Use both sweep directions and both polarities so that, for any aggressor/victim order, the aggressor is written before the victim is read while the victim still holds the previous background value.\n\nTEST: up(w0,r0) up(r0,w1,w0,r0) up(w1) up(r1,w0,w1,r1) down(r1,w0,w1,r1) down(w0) down(r0,w1,w0,r0)",
+     "test": "up(w0,r0) up(r0,w1,w0,r0) up(w1) up(r1,w0,w1,r1) down(r1,w0,w1,r1) down(w0) down(r0,w1,w0,r0)",
+     "steps": 20,
+     "fair": true,
+     "missed": [
+      "wrong_cell",
+      "both_cells_and",
+      "both_cells_or"
+     ]
+    },
+    {
+     "answer": "The added/retargeted sweeps create, for either address order, a situation where one cell holds a value while the other is driven to the opposite value, then read the first cell expecting its own value. That exposes the alias (fault 5) and the AND/OR read at the aggressor (faults 6, 7), while the original sweeps still cover the static, write, and coupling faults 1\u20134 and 8\u201317. All reads expect the last value written to that same address, so a fault\u2011free memory passes.\n\nTEST: up(w0,r0) up(r0,w1,w0,r0) up(w1,r1) up(r1,w0,w1,r1) down(r1,w0,w1,r1) down(w0,r0) down(r0,w1,w0,r0) up(r1)",
+     "test": "up(w0,r0) up(r0,w1,w0,r0) up(w1,r1) up(r1,w0,w1,r1) down(r1,w0,w1,r1) down(w0,r0) down(r0,w1,w0,r0) up(r1)",
+     "steps": 23,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "The idea is to initialize to 0, expose both address orders for 0\u21921/hold-1 coupling, initialize to 1, then expose both address orders for 1\u21920/hold-0 coupling. Every read expects the last value written to that same address in a fault-free memory, and both sweep directions are present so either cell can be the aggressor before the victim.\n\nTEST: up(w0) up(r0,w1,r1,w0,r0) down(r0,w1,r1,w0,r0) up(w1) down(r1,w0,r0,w1,r1) up(r1,w0,r0,w1,r1)",
+     "test": "up(w0) up(r0,w1,r1,w0,r0) down(r0,w1,r1,w0,r0) up(w1) down(r1,w0,r0,w1,r1) up(r1,w0,r0,w1,r1)",
+     "steps": 22,
+     "fair": true,
+     "missed": [
+      "wrong_cell",
+      "both_cells_and",
+      "both_cells_or",
+      "change_flips-1"
+     ]
+    },
+    {
+     "answer": "Keep the known 20-step prefix, which catches faults 1\u20134 and 8\u201317. Append a 12-step coupling-fault section. In each pair of sweeps, the aggressor first writes \\(b\\); in the opposite-direction sweep, the victim writes \\(\\neg b\\), and then the aggressor reads \\(b\\) before its own next write. Using both write directions and both values catches address-redirection (fault 5), AND read-back (fault 6), and OR read-back (fault 7), regardless of which cell has the higher address.\n\nThe complete test has \\(20+12=32\\) steps.\n\nTEST: up(w0) up(r0,w1,w0,r0) up(w1) up(r1,w0,w1,r1) down(r1,w0,w1,r1) down(w0) down(r0,w1,w0,r0) up(w0) down(r0,w1) up(w1) down(r1,w0) down(w1) up(r1,w0) down(w0) up(r0,w1)",
+     "test": "up(w0) up(r0,w1,w0,r0) up(w1) up(r1,w0,w1,r1) down(r1,w0,w1,r1) down(w0) down(r0,w1,w0,r0) up(w0) down(r0,w1) up(w1) down(r1,w0) down(w1) up(r1,w0) down(w0) up(r0,w1)",
+     "steps": 31,
+     "fair": true,
+     "missed": []
+    }
+   ],
+   "first_proven_answer": 4
+  },
+  {
+   "batch": 1,
+   "solved": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+   "steps": 10,
+   "cost": 0.051,
+   "tries": [
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0)",
+     "steps": 9,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "The given 9\u2011step march (March C\u2011) catches faults 1\u201310 and 12\u201317, but misses fault 11 (aggressor 1\u21920 forces victim to 1) because the victim is rewritten to 0 in the same sweep before it can be read as 0. To catch fault 11 for either address order, force all cells to 1, then create a 1\u21920 write on the aggressor, and afterward read every cell expecting 0 in the opposite direction so the forced\u2011to\u20111 victim is read before being rewritten. Good memory still reads 0 everywhere, so no false failure.\n\nAdded steps (4): up(w1) down(w0) up(r0) down(r0), giving 13 total.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) up(w1) down(w0) up(r0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) up(w1) down(w0) up(r0) down(r0)",
+     "steps": 13,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "The additional final sweep is safe in a fault-free memory: after `up(r1,w0)`, every cell holds `0`, so `down(r0)` passes everywhere.\n\nFor fault 11, the final `w0` at the aggressor is a \\(1\\to0\\) transition and forces the victim to `1`. The victim remains `1` through the end of that sweep\u2014even if it is subsequently written `1`\u2014and the appended `down(r0)` then reads it as `1` instead of the expected `0`, catching the fault.\n\nThe test has \\(1+2+2+2+2+1=10\\) steps.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "steps": 10,
+     "fair": true,
+     "missed": []
+    }
+   ],
+   "first_proven_answer": 4
+  },
+  {
+   "batch": 1,
+   "solved": "up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,w0) up(r0)",
+   "steps": 17,
+   "cost": 0.0378,
+   "tries": [
+    {
+     "answer": "The test initializes all cells to 0, then repeatedly reads the old value, writes the new value, and reads the new value, in both address directions for both 0\u21921 and 1\u21920 transitions. This makes every address act as aggressor before later addresses are read in both directions, so coupling/transition/hold/stuck/AND/OR/redirect behaviors are sensitized and observed before being overwritten. Count: 1 + 4\u00d73 = 13 steps.\n\nTEST: up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0)",
+     "test": "up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0)",
+     "steps": 13,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "The given 13\u2011step test catches 16 of the 17 faults; the only one that can slip through is fault 11: an aggressor 1\u21920 write forces the victim to 1, and the test then reads the victim expecting 1 (so the fault looks correct) or rewrites the victim before reading it. To expose it we must (i) put every cell in a known 1 state, (ii) drive an aggressor through 1\u21920 so the victim is forced to 1, and (iii) read the victim expecting 0 before it is rewritten, for both address orders. Appending a 1\u2011write sweep followed by opposite\u2011direction 0\u2011read/write sweeps gives the aggressor a 1\u21920 transition and then checks the victim for an unexpected 1, while every read still matches the last value written in a fault\u2011free memory (so the test still passes on a good memory). Total steps = 18 \u2264 32.\n\nTEST: up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) up(w1) down(r0,w1) up(r1,w0)",
+     "test": "up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) up(w1) down(r0,w1) up(r1,w0)",
+     "steps": 18,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,w0) up(r0)",
+     "test": "up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,w0) up(r0)",
+     "steps": 17,
+     "fair": true,
+     "missed": []
+    }
+   ],
+   "first_proven_answer": 3
+  },
+  {
+   "batch": 1,
+   "solved": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1) up(w0,r0,w0) up(r0,w0,w0) up(w1) up(r1,w0,w1) down(r1,w0,w1)",
+   "steps": 21,
+   "cost": 0.0389,
+   "tries": [
+    {
+     "answer": "A correct choice is the March C\u2011 style test: initialize to 0, then march up doing read\u20110/write\u20111, march down doing read\u20111/write\u20110, march down doing read\u20110/write\u20111, and finally march up reading all 1s. The up/down pairing ensures that, no matter which cell is aggressor vs. victim and which address is smaller, the aggressor is operated on while the victim still holds a distinguishable value, and a later read observes the corruption before any rewrite hides it. The final read catches state\u2011coupling faults (14\u201317) that leave the victim at the wrong value.\n\nSteps: 1 + 2 + 2 + 2 + 1 = 8 (\u2264 32).\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1)",
+     "steps": 8,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "Append a sweep that reads the pre-transition 1, writes 0 to create every possible aggressor 1\u21920, then reads back 0. This exposes the missed stuck-victim coupling faults for the remaining address order, while staying nonfault-safe.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1) down(r1,w0) up(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1) down(r1,w0) up(r0)",
+     "steps": 11,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "Keep the original five-sweep prefix, which catches faults 1\u20139 and 12\u201317. Append:\n\n- `up(w0,r0,w0)` and `up(r0,w0,w0)` to catch fault 11. The aggressor is driven from 1 to 0, forcing the victim to 1; a later `r0` at the victim detects this, in either address order.\n- `up(w1)` to restore all cells to 1 without causing a 1\u21920 aggressor transition.\n- `up(r1,w0,w1)` and `down(r1,w0,w1)` to catch fault 10. The aggressor\u2019s 1\u21920 transition forces the victim to 0; one sweep direction catches the victim when it has a higher address, and the other catches it when it has a lower address. The aggressor is restored to 1 before its `r1`, so a fault-free memory passes.\n\nThe test uses 12 sweeps (21 individual read/write actions), within the limit.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1) up(w0,r0,w0) up(r0,w0,w0) up(w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1) up(w0,r0,w0) up(r0,w0,w0) up(w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "steps": 21,
+     "fair": true,
+     "missed": []
+    }
+   ],
+   "first_proven_answer": 3
+  },
+  {
+   "batch": 1,
+   "solved": "up(w0,w1,w0) up(r0,w1,w0,w1) down(r1,w0,w1,w0) down(r0,w1,w0,w1) up(r1,w0,w1,w0)",
+   "steps": 19,
+   "cost": 0.0126,
+   "tries": [
+    {
+     "answer": "A 19-step test: initialize to 0, then alternate sweeps in both directions. Each normal sweep starts with a read of the previous value (checked only after the cell has been written), then performs both transitions at each address before the next address is reached, so an aggressor-before-victim ordering exists in either direction for both victim initial values. This catches stuck-at, write-recovery, decoder aliasing, AND/OR read, and all transition-coupling faults; fault-free reads always expect the last written value.\n\nTEST: up(w0,w1,w0) up(r0,w1,w0,w1) down(r1,w0,w1,w0) down(r0,w1,w0,w1) up(r1,w0,w1,w0)",
+     "test": "up(w0,w1,w0) up(r0,w1,w0,w1) down(r1,w0,w1,w0) down(r0,w1,w0,w1) up(r1,w0,w1,w0)",
+     "steps": 19,
+     "fair": true,
+     "missed": []
+    }
+   ],
+   "first_proven_answer": 1
+  },
+  {
+   "batch": 2,
+   "solved": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0,w1) down(r1,w0)",
+   "steps": 16,
+   "first_proven_answer": 6,
+   "cost": 0.1775,
+   "tries": [
+    {
+     "answer": "The idea is to initialize the memory, then run both directions for both 0\u21921 and 1\u21920 read/write transitions, plus same-value read/rewrite sweeps. For any aggressor\u2013victim pair, one direction has the aggressor before the victim, so a write/state change at the aggressor happens while the victim still holds the old background value; the victim\u2019s later read in that sweep expects the old value and catches the coupling. The same sweeps also catch stuck-at and write-inability faults.\n\nTEST: \u2191(w0) \u2191(r0,w1) \u2191(r1,w0) \u2193(r0,w1) \u2193(r1,w0) \u2191(r0,w0) \u2193(r0,w0) \u2191(r1,w1) \u2193(r1,w1)",
+     "problem": "not a march test: \u2191(w0) \u2191(r0,w1) \u2191(r1,w0) \u2193(r0,w1) \u2193(r1,w0) \u2191(r0,w0) \u2193(r0,w0) \u2191(r1,w1) \u2193(r1,w1)"
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "steps": 9,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "The given 9\u2011step test misses the coupling faults where the aggressor\u2019s level/transition forces the victim (10\u201313, 14, 17). To expose those, the memory must see the opposite polarity as well: after establishing both cells at 0, run the complementary march that writes/reads 1 then 0 in the reverse direction, so each ordered pair (aggressor before victim, and victim before aggressor) experiences both Ag 1\u21920 and Ag 0\u21921 transitions while the victim is held at the opposite value, plus the level conditions Ag=0/victim=1 and Ag=1/victim=0. A read right after the corresponding write then returns the forced (wrong) value. This adds only two sweeps, staying well under 32 steps, while keeping every read consistent with the last write for a fault\u2011free memory.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r1,w0) down(r0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r1,w0) down(r0,w1)",
+     "steps": 13,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "Use the following 11-step, six-sweep march test:\n\n- Sweep 1: `up(w0)`\n- Sweep 2: `up(r0,w1)`\n- Sweep 3: `down(r1,w0)`\n- Sweep 4: `up(r0,w1)`\n- Sweep 5: `up(r1,w0)`\n- Sweep 6: `down(r0,w1)`\n\nFor a fault-free memory, the memory contents are uniform at the start of every sweep, so every read expects the value written during the preceding visit to that address.\n\nThe additional upward `1\u21920` transition in sweep 5 and downward `0\u21921` transition in sweep 6 provide the missing address-order combinations. Thus, whichever cell is the aggressor, there is a sweep in which:\n\n- the aggressor makes the required transition before the victim is accessed;\n- the resulting victim change is observed by the victim\u2019s next read;\n- or the changed aggressor value is observed on its next read.\n\nThis catches all transition-coupling faults 8\u201313 and the persistence faults 10, 11, 14, and 17 missed by the previous test. The repeated complementary reads and writes also catch the static faults, stuck write faults, and the aggressive-address faults 5\u20137.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1)",
+     "steps": 11,
+     "fair": true,
+     "missed": [
+      "change_sets-1-0"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(w1) up(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(w1) up(r1)",
+     "steps": 13,
+     "fair": true,
+     "missed": [
+      "change_sets-1-0"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "steps": 17,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1)",
+     "steps": 11,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "Use repeated upward and downward sweeps so that every ordered pair of addresses is examined in both orders. Each write is followed, before the next write to the same cell, by a read expecting the same value, so a fault-free memory passes. The reads are placed immediately after the write transitions that sensitize faults 8\u201313, while the early read/write pairs detect the stuck and write-faults 1\u20137. The final extended downward sweep ensures that both orientations of the aggressor/victim pair are observed.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0,w1)",
+     "steps": 14,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "steps": 17,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "A shorter test keeps initialization, both transition directions, both sweep directions, and the final read\u2013write\u2013write coupling sweeps, while dropping the redundant standalone up `r1,w0` sweep.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r0,w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r0,w1) up(r1,w0,w1) down(r1,w0,w1)",
+     "steps": 15,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0,w1) down(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0,w1) down(r1,w0)",
+     "steps": 16,
+     "fair": true,
+     "missed": []
+    }
+   ]
+  },
+  {
+   "batch": 2,
+   "solved": "up(w0) up(r0) down(r0) up(r0,w1,r1) up(r1) down(r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(w0) up(w1) up(r1) down(w0) down(w1) down(r1)",
+   "steps": 26,
+   "first_proven_answer": 5,
+   "cost": 0.1709,
+   "tries": [
+    {
+     "answer": "A safe 17-step march test is to initialize to 0, then run both directions for every old\u2192new value transition, reading the old value before writing the new one. This forces every address to be both aggressor and victim relative to every other address in both orders, while each read expects the value last written to that address, so no fault-free read is invalid.\n\nTEST: up(w0) up(r0,w0) down(r0,w0) up(r0,w1) down(r1,w1) up(r1,w0) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) up(r0,w0) down(r0,w0) up(r0,w1) down(r1,w1) up(r1,w0) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "steps": 17,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "Each sweep visits every address and completes all of that address\u2019s steps before moving on, so the relative order of two cells flips between an up sweep and a down sweep. Using only \u201cwrite then read the same bit\u201d or \u201cread the bit just written then write the complement\u201d keeps a fault\u2011free memory consistent (every read expects a value that was written to that cell and not since changed). Alternating 0\u21921 and 1\u21920 in both directions sensitizes the aggressor on both transitions and observes the victim before it is overwritten, which covers stuck\u2011at, coupling write, address\u2011redirect, AND/OR read, transition, and state coupling faults for either cell as aggressor and either address order.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r1,w0) down(r0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r1,w0) down(r0,w1)",
+     "steps": 17,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "TEST: up(w0,r0) up(r0,w1,r1) down(r1,w0,r0) up(r0,w1,r1) down(r1,w0,r0)",
+     "test": "up(w0,r0) up(r0,w1,r1) down(r1,w0,r0) up(r0,w1,r1) down(r1,w0,r0)",
+     "steps": 14,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0) down(r0) up(r0,w1,r1) up(r1) down(r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1)",
+     "test": "up(w0) up(r0) down(r0) up(r0,w1,r1) up(r1) down(r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1)",
+     "steps": 20,
+     "fair": true,
+     "missed": [
+      "change_sets-1-0"
+     ]
+    },
+    {
+     "answer": "Append write-only/read-only rising-transition sweeps to the given 20-step test. Forcing all cells to 0, then writing 1 makes every address undergo 0\u21921; the following read sweep exposes a victim that was forced to 0. Using both up and down covers either relative address order. Total count: 26 steps.\n\nTEST: up(w0) up(r0) down(r0) up(r0,w1,r1) up(r1) down(r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(w0) up(w1) up(r1) down(w0) down(w1) down(r1)",
+     "test": "up(w0) up(r0) down(r0) up(r0,w1,r1) up(r1) down(r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(w0) up(w1) up(r1) down(w0) down(w1) down(r1)",
+     "steps": 26,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "To catch both address orders (aggressor below or above victim), the test must sweep both up and down, and must repeatedly establish each cell in 0 and 1, read it, and flip it so that an aggressor transition can be observed at the victim before the victim is rewritten. Removing redundant reads/writes that no fault requires, and combining compatible operations into the same sweep, gives a shorter valid march.\n\nTEST: up(w0) down(r0,w1) up(r1,w0,r1) down(r0,w1,r0) up(r1)",
+     "test": "up(w0) down(r0,w1) up(r1,w0,r1) down(r0,w1,r0) up(r1)",
+     "steps": 10,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0)",
+     "test": "up(w0) up(r0,w1,r1) down(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0)",
+     "steps": 13,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0) down(r0) up(r0,w1,r1) up(r1) down(r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(w0) up(w1) up(r1) down(w0) down(w1) down(r1)",
+     "test": "up(w0) up(r0) down(r0) up(r0,w1,r1) up(r1) down(r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(w0) up(w1) up(r1) down(w0) down(w1) down(r1)",
+     "steps": 26,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "Consecutive sweeps in the same direction can be merged, and consecutive repeated reads are redundant. This preserves every read that can detect a fault while reducing the test from 26 to 24 steps.\n\nTEST: up(w0) up(r0) down(r0) up(r0,w1,r1) down(r1) down(r1,w0,r0) up(r0,w1,r1,w0,r0) down(r0,w1,r1) up(w0,w1,r1) down(w0,w1,r1)",
+     "test": "up(w0) up(r0) down(r0) up(r0,w1,r1) down(r1) down(r1,w0,r0) up(r0,w1,r1,w0,r0) down(r0,w1,r1) up(w0,w1,r1) down(w0,w1,r1)",
+     "steps": 24,
+     "fair": true,
+     "missed": [
+      "change_flips-0",
+      "change_sets-0-0",
+      "change_sets-1-0"
+     ]
+    }
+   ]
+  },
+  {
+   "batch": 2,
+   "solved": "up(w0) down(r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1) down(r1,w0)",
+   "steps": 12,
+   "first_proven_answer": 3,
+   "cost": 0.121,
+   "tries": [
+    {
+     "answer": "A safe minimal choice is the well\u2011known March C\u207b sequence. It writes a known background, then makes opposite\u2011direction passes that (i) force every cell through 0\u21921 and 1\u21920 transitions so stuck\u2011at and write\u2011inability faults at the victim are exercised and read before being overwritten, and (ii) place the aggressor and victim in opposite known values in both address orders so every coupling/transition/AND/OR/redirect fault at the aggressor produces a read mismatch at the victim (or at the aggressor) before any later write can hide it. It never reads a value that has not been written in the fault\u2011free case.\n\nSteps: 1 + 2 + 2 + 2 + 1 = 8 (\u2264 32).\n\nTEST: up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1)",
+     "steps": 8,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "Use the following 16-step march test:\n\n- The first four sweeps perform the usual upward/downward March background and detect the stuck-at faults and write-transition faults (1\u20134).\n- Both `0\u21921` and `1\u21920` transitions are performed in both address directions, each followed by a uniform read sweep. This catches the transition-coupled faults (8\u201313): if the victim is read after the aggressor transition, the mismatch appears immediately; if the victim is written before the aggressor transition, the corrupted value is detected by the following pure-read sweep.\n- The alternating write/read sweeps place the aggressor at the required constant value while the victim is addressed with the opposite expected value, detecting the static coupling faults (14\u201317).\n- Access-coupling faults (5\u20137) produce a mismatch as soon as the aggressor and victim have different established values during the alternating sweeps.\n\nEvery read expects only the value most recently written to that address in a fault-free memory, so a fault-free memory passes.\n\nThe step count is  \n`1 + 2 + 1 + 2 + 1 + 2 + 1 + 2 + 1 + 2 + 1 = 16`.\n\nTEST: up(w0) up(r0,w1) down(r1) down(r1,w0) up(r0) up(r0,w1) down(r1) down(r0,w1) up(w0) down(r1,w0) up(r0)",
+     "test": "up(w0) up(r0,w1) down(r1) down(r1,w0) up(r0) up(r0,w1) down(r1) down(r0,w1) up(w0) down(r1,w0) up(r0)",
+     "steps": 16,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "Use both sweep directions for both 0\u21921 and 1\u21920 read/write transitions, with read-back sweeps so stuck and coupling effects are observed before being overwritten.\n\nTEST: up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1) down(w0) up(r0,w1) down(r1,w0) up(r0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1) down(w0) up(r0,w1) down(r1,w0) up(r0)",
+     "steps": 14,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "Remove the redundant \\(r1\\) in the third sweep. The following fifth sweep, \\(up(r1)\\), checks the same required value after every address has been written to 1 in the preceding downward sweep, while allowing all relevant coupling effects from other cells to occur first. Thus, the read can be dropped without losing any of the 17 fault detections.\n\nThis gives the 13-step test:\n\n\\[\nup(w0)\\; down(r0,w1)\\; up(w0)\\; down(r0,w1)\\; up(r1)\\; down(w0)\\; up(r0,w1)\\; down(r1,w0)\\; up(r0)\n\\]\n\nThe step count is \\(1+2+1+2+1+1+2+2+1=13\\). A fault-free memory passes because every read expects the value last written to that cell.\n\nTEST: up(w0) down(r0,w1) up(w0) down(r0,w1) up(r1) down(w0) up(r0,w1) down(r1,w0) up(r0)",
+     "test": "up(w0) down(r0,w1) up(w0) down(r0,w1) up(r1) down(w0) up(r0,w1) down(r1,w0) up(r0)",
+     "steps": 13,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0"
+     ]
+    },
+    {
+     "answer": "A shorter valid march test is:\n\nTEST: up(w0) down(r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1) down(r1,w0)",
+     "steps": 12,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "The key is to keep the initialization and complementary read/write sweeps, but drop the redundant \u201cwrite 1 then immediately write 0\u201d pair: after `up(r1,w0)` all cells are 0, so a following `down(r0)` checks the 1\u21920 transition, and `up(r0,w1)` re-reads 0 before writing 1. The final `down(r1,w0)` checks the 0\u21921 transition and restores 0. This still covers stuck-at, write-inability, aggressor redirect, AND/OR reads, transition, and state coupling faults for either cell order.\n\nTEST: up(w0) down(r0,w1) up(r1,w0) down(r0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0) up(r0,w1) down(r1,w0)",
+     "steps": 10,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) down(r0,w1) up(r1,w0) down(r0) down(w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0) down(w0) up(r0,w1) down(r1,w0)",
+     "steps": 11,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) down(r0,w1) up(r1,w0) down(w1) down(w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(w1) down(w0) up(r0,w1) down(r1,w0)",
+     "steps": 11,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0,r0,w1) down(r1,w0,r0) up(w1,r1) down(r1,w0)",
+     "test": "up(w0,r0,w1) down(r1,w0,r0) up(w1,r1) down(r1,w0)",
+     "steps": 10,
+     "fair": true,
+     "missed": [
+      "both_cells_or",
+      "change_flips-0",
+      "change_flips-1",
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-0-1",
+      "held_while-1-1"
+     ]
+    }
+   ]
+  },
+  {
+   "batch": 2,
+   "solved": "up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1)",
+   "steps": 26,
+   "first_proven_answer": 5,
+   "cost": 0.1426,
+   "tries": [
+    {
+     "answer": "A suitable approach is to initialize all cells to 0, then alternate upward 0\u21921 and downward 1\u21920 read/write cycles a few times. This makes every cell experience both transitions and both background polarities, while both sweep directions ensure that for any aggressor/victim pair there is a sweep where the aggressor is accessed before the victim and another where the victim is accessed before the aggressor. Reads are always placed so that, in a fault-free memory, they expect the value just written or initialized.\n\nTEST: up(w0) up(r0,w1,r1,w0) down(r1,w0,r0,w1) up(r0,w1,r1,w0) down(r1,w0,r0,w1) up(r0)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r1,w0,r0,w1) up(r0,w1,r1,w0) down(r1,w0,r0,w1) up(r0)",
+     "steps": 18,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "A valid 19-step march test is built from initialization, two full \u201cread-before-write\u201d sweeps at background 0, a 0\u21921 toggle, and the same full sweeps at background 1 in both directions. This keeps every read consistent with the last write in the fault-free case, while giving each address a chance to act as aggressor before the other cell is read, and vice versa, in both directions.\n\nTEST: up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1)",
+     "steps": 19,
+     "fair": true,
+     "missed": [
+      "both_cells_and",
+      "change_flips-0"
+     ]
+    },
+    {
+     "answer": "The idea is to keep both sweep directions (so either cell can be the aggressor), initialize every cell, and repeatedly create the state combinations that each fault needs, reading the victim right after the aggressor is disturbed and before anything rewrites it. The extra sweeps are there to create the \u201caggressor = 1, victim = 0\u201d condition needed to expose the AND\u2011read (fault 6) and the 1\u21920 aggressor transition that flips the victim (fault 8), while the original sweeps still cover the stuck\u2011at, transition, write\u2011both, OR, and \u201cvictim follows aggressor\u201d faults.\n\nCount: 1 + 4 + 4 + 2 + 2 + 4 + 4 = 21 steps (\u2264 32).\n\nTEST: up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) down(r1,w0) up(r1,w0,r0,w1) down(r0,w1,r1,w0)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) down(r1,w0) up(r1,w0,r0,w1) down(r0,w1,r1,w0)",
+     "steps": 21,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "The first 19 steps are the given test, which catches faults 1\u20135 and 7\u201317. The appended steps target the two missed faults:\n\n- `up(r1,w0) down(r0,w1)` catches fault 9: the aggressor makes a 1\u21920 transition, flipping the victim; a later victim read exposes the unexpected value.\n- `down(w0) up(r0,w1) down(r1,w0)` catches fault 6: the aggressor write forces the victim cell, and a subsequent read at the aggressor or victim observes the wrong AND result.\n\nAll reads expect the value most recently written to that address, so a fault-free memory passes. The test has \\(19+2+2+1+2+2=28\\) steps.\n\nTEST: up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1) down(r1,w0)",
+     "steps": 28,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "The idea is to run every cell through all four values (0\u21921\u21920\u21921) in both address directions, reading after each write so that:\n\n- Stuck\u2011at faults (1,2) are seen when a written bit is read back wrong.\n- Write\u2011recovery faults (3,4) are caught by writing the opposite value and reading it.\n- The address/aliasing fault (5) is caught because accessing the aggressor really touches the victim, so a later read of the victim disagrees.\n- AND/OR reads (6,7) and all transition/state coupling faults (8\u201317) are sensitized by toggling the aggressor while the victim holds a known value, then reading the victim before any later write can mask it.\n\nDoing this in both the upward and downward directions covers either cell being the aggressor. This is the March C++ style test, which is complete for this fault class and uses only 12 steps (well under 32 and shorter than 28).\n\nup(w0) up(r0,w1) down(r1,w0) up(r1,w0,r1) down(r0,w1,r0) up(r1)\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r1,w0,r1) down(r0,w1,r0) up(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r1,w0,r1) down(r0,w1,r0) up(r1)",
+     "steps": 12,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "The final sweep `down(r1,w0)` is redundant: the preceding down sweep already performs `r1,w0` at every address while the cells hold the same established background. Removing it retains detection of all 17 faults while keeping every read consistent with the last write for a fault-free memory. The test has 26 steps.\n\nTEST: up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1,w0) up(r0,w1)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1,w0) up(r0,w1)",
+     "steps": 26,
+     "fair": true,
+     "missed": [
+      "change_flips-0"
+     ]
+    },
+    {
+     "answer": "A shorter test can be obtained by removing the final downward sweep, whose fault-detection role is already covered by the preceding alternating write/read sweeps. The remaining 26-step test still initializes every cell, forces both write transitions at every address, and reads each cell before its next write in both address orders. Checking both possible aggressor/victim orders and both initial bit values shows that each of faults 1\u201317 produces an erroneous read before it can be overwritten. A fault-free memory always reads the value last written.\n\nTEST: up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1) down(w0) up(r0,w1)",
+     "steps": 26,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1) up(r0,w1)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r0,w1,r1,w0) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0) down(r0,w1) up(r0,w1)",
+     "steps": 23,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "The key is to keep every read \u201cjustified\u201d by a preceding write of the same bit to that same cell, while still creating, for every ordered pair (aggressor, victim), the write/read combinations that expose each coupling behavior:\n\n- Faults 1\u20134 need each cell to see a 0\u21921 and a 1\u21920 transition followed by a read of the new value.\n- Fault 5 (aggressor accesses redirect to victim) needs write\u2011X to one cell, write\u2011\u00acX to the other, then read the first expecting X.\n- Faults 6\u20137 (AND/OR at aggressor) need both cells written then the aggressor read.\n- Faults 8\u201313 (transition\u2011coupling flips/sets) need a transition at the aggressor while the victim holds a known value, then a read of the victim.\n- Faults 14\u201317 (state\u2011coupling) need the aggressor held at 0 or 1 while the victim is read.\n\nBy making each sweep carry both the \u201cforward\u201d and \u201creverse\u201d coupling information (write\u2011then\u2011read the neighbor) and by eliminating the sweeps that only repeat a transition already covered, the redundant sweeps and standalone reads of the 26\u2011step test can be collapsed. The resulting test still writes both values to every address, reads both values after every transition, and orders up/down sweeps so that either cell can be the aggressor and either can be the victim.\n\nTEST: up(w0) up(r0,w1,r1,w0) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r0,w1,r1,w0) up(r1,w0) down(r0,w1)",
+     "test": "up(w0) up(r0,w1,r1,w0) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r0,w1,r1,w0) up(r1,w0) down(r0,w1)",
+     "steps": 21,
+     "fair": false,
+     "missed": []
+    }
+   ]
+  },
+  {
+   "batch": 2,
+   "solved": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+   "steps": 10,
+   "first_proven_answer": 3,
+   "cost": 0.1309,
+   "tries": [
+    {
+     "answer": "Use both sweep directions so the aggressor is before the victim in at least one sweep, and alternate 0/1 backgrounds so reads are always preceded by the same write at that address.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "steps": 10,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "Add write-then-read sweeps in both directions so a victim is read immediately after being written while the aggressor is in the opposite state; this exposes the state-dependent and transition-forcing couplings missed by the 10-step test, while every read still expects a value just written to that address.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(w0,r0) down(w1,r1) up(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(w0,r0) down(w1,r1) up(r0)",
+     "steps": 14,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "The key is to keep every read consistent with the last write (so a fault\u2011free memory passes), while giving the aggressor both polarities of transition (1\u21920 and 0\u21921) with the victim sitting in the opposite state, in both address orders (up and down sweeps), and also holding the aggressor at a fixed value while the victim is driven to the non\u2011forced value (for the static \u201cas long as aggressor holds x\u201d faults).\n\nStarting from the given 10\u2011step test (which ends with all cells = 0), append an opposite\u2011polarity pass: read 0/write 1 going down (all become 1), then read 1/write 0 going up (all become 0), then a final read 0 going down. This reverses the phase so the previously missed dynamic couplings (10\u201313) and static held\u2011value couplings (14, 17) are exercised, while all reads still match the no\u2011fault values.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0) down(r0,w1) up(r1,w0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0) down(r0,w1) up(r1,w0) down(r0)",
+     "steps": 15,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "Use the 11-step March C++ sequence:\n\n1. `up(w0)` \u2014 write 0 everywhere.\n2. `up(r0,w1)` \u2014 verify 0, then write 1.\n3. `down(r1,w0)` \u2014 verify 1, then write 0.\n4. `up(r0)` \u2014 verify 0.\n5. `down(r0,w1)` \u2014 verify 1, then write 1.\n6. `up(r1,w0)` \u2014 verify 1, then write 0.\n7. `down(r0)` \u2014 verify 0.\n\nEvery read checks a value written by an earlier step. The alternating directions, write transitions, and complementary reads ensure that both orders of the aggressor and victim are exercised. Thus static faults, write-transition coupling faults, AND/OR read faults, and aggressor-to-victim redirection are all detected before a later write can conceal the effect.\n\nThe step count is  \n\\(1+2+2+1+2+2+1=11\\).\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0) down(r0,w1) up(r1,w0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0) down(r0,w1) up(r1,w0) down(r0)",
+     "steps": 11,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "Use the following 9-step test:\n\n1. `up(w0)` \u2014 initialize every cell to 0.\n2. `up(r0,w1)` \u2014 verify the write, then write 1.\n3. `down(r1,w0)` \u2014 verify the 1, then write 0.\n4. `down(r0,w1)` \u2014 verify the 0, then write 1.\n5. `up(r1,w0)` \u2014 verify the 1, then write 0.\n\nThe alternating directions ensure that, for either order of the aggressor and victim addresses, a coupling effect produced at the aggressor is later observed at the victim. The alternating written values expose both stuck-at faults, both write-inhibition faults, the read/write redirection fault, the AND/OR read faults, and all transition/state-holding coupling faults.\n\nA fault-free memory passes because every read expects the value most recently written to that same address.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0)",
+     "steps": 9,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "The idea is to keep the good\u2011memory state consistent after every sweep (so no read ever expects a value that hasn\u2019t been written), use both directions so either cell can be the aggressor, and add one final read\u2011only sweep to observe a victim that was disturbed during the last write sweep but never re\u2011read. That extra observation is exactly what the 9\u2011step test misses, giving all 17 faults with 10 steps.\n\nSteps: 1 + 2 + 2 + 2 + 2 + 1 = 10.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "steps": 10,
+     "fair": true,
+     "missed": []
+    },
+    {
+     "answer": "",
+     "problem": "there is no line that starts with TEST:"
+    },
+    {
+     "answer": "The listed 10-step test is minimal: removing any one of its ten steps leaves at least one fault/relative-address/initial-value combination undetected. Each step serves a necessary purpose:\n\n- `w0` initializes and exposes a victim stuck at 1.\n- The first `r0` checks the write.\n- `w1` exposes a victim stuck at 0 and creates the 0\u21921 transition.\n- `r1` checks that write and exposes 0\u21921 victim faults.\n- Subsequent alternating `w0`/`w1` sweeps create the required 1\u21920 and 0\u21921 aggressor transitions.\n- The following reads expose the corresponding victim failures and the static/AND/OR/coupling faults.\n- Opposite-direction sweeps are needed so that the aggressor-to-victim order is tested in both directions.\n\nThe final `r0` cannot be merged into the preceding upward sweep: for some relative addresses, the victim is read before the aggressor\u2019s final transition, so a later downward read is required.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "steps": 10,
+     "fair": true,
+     "missed": []
+    }
+   ]
+  }
+ ],
+ "chat_runs": [
+  {
+   "solved": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) up(r0) down(r0)",
+   "steps": 11,
+   "cost": 0.069,
+   "tries": [
+    {
+     "answer": "The test first writes 0 everywhere, then alternates complements. Each write sweep is followed by a read sweep confirming the newly written background. This is essential:\n\n- Faults 1\u20134 are caught when a cell is written to one value and then read before being overwritten.\n- Fault 5 appears when a later read at the aggressor address returns the victim\u2019s more recently written value.\n- Faults 6 and 7 are caught by reading the aggressor before writing it while the two cells hold opposite values.\n- Faults 8\u201313 are caught by performing an aggressor transition and then reading the victim before the victim is overwritten.\n- Faults 14\u201317 are caught by creating the required aggressor value and then reading the victim while that value is held.\n\nReversing sweep direction ensures that either cell can be the aggressor and that either cell can be observed first.\n\nTEST: up(w0) up(r0,w1) up(r1) down(r1,w0) down(r0) up(r0,w1) up(r1)",
+     "test": "up(w0) up(r0,w1) up(r1) down(r1,w0) down(r0) up(r0,w1) up(r1)",
+     "steps": 10,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0,r0) up(r0,w1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0,r0) up(r0,w1)",
+     "steps": 12,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "The test is:\n\n1. `up(w0)` \u2014 initialize every cell to 0.\n2. `up(r0,w1)` \u2014 verify 0, then write 1.\n3. `down(r1,w0)` \u2014 verify 1, then write 0.\n4. `up(r0,w1)` \u2014 verify 0, then write 1.\n5. `down(r1,w0)` \u2014 verify 1, then write 0.\n\nUsing both address directions ensures that either cell can be the aggressor while the other is the victim. The read-before-write ordering lets a cell observe a change produced at an earlier address before that cell is overwritten, while the following read sweep detects changes that are subsequently overwritten.\n\n- Faults 1\u20134 are detected by writing the opposite value and reading it back.\n- Fault 5 is detected because the aggressor is not actually written, so the next read expects the new value.\n- Faults 6 and 7 are detected when the two cells hold opposite values around an aggressor write, making the AND or OR output differ from the value written to the aggressor.\n- Faults 8\u201313 are detected by performing both \\(0\\to1\\) and \\(1\\to0\\) transitions at the aggressor in both sweep directions and reading the victim before it is overwritten.\n- Faults 14\u201317 are detected by establishing the required aggressor value, then reading the victim while that value is held.\n\nThe test uses \\(1+2+2+2+2=9\\) steps per address, within the 32-step limit.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "steps": 9,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0) down(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0) down(r1)",
+     "steps": 11,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1)",
+     "steps": 8,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "steps": 10,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0)",
+     "steps": 9,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) up(r0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) up(r0) down(r0)",
+     "steps": 11,
+     "fair": true,
+     "missed": []
+    }
+   ]
+  },
+  {
+   "solved": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) down(w1) up(r1,w0) down(r0,w1) up(r1)",
+   "steps": 15,
+   "cost": 0.0557,
+   "tries": [
+    {
+     "answer": "The idea is to keep every read preceded by a write to the same address so a fault-free memory always passes, while alternating directions and values so every aggressor/victim order and both transition directions are exercised before the victim is overwritten.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r1,w0) down(r0,w1) up(r0,w1) down(r1,w0) up(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r1,w0) down(r0,w1) up(r0,w1) down(r1,w0) up(r1)",
+     "steps": 14,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "Each read is placed only after the same address was last written to that expected value, so a fault-free memory always passes. The alternating up/down sweeps with 0\u21921 and 1\u21920 transitions create both aggressor transition directions and read-before-overwrite windows needed to expose the stuck-at, transition, and state/read/write coupling faults for either cell order, while staying well under 32 steps.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "steps": 13,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "The reads must match the last value written to that address, so sweep write-values must alternate 0,1,0,1\u2026 and every read expects the incoming value. Repeating the 0\u21921 and 1\u21920 transitions in both directions gives each address a chance to be the aggressor (lower or higher) while the victim is still in the opposite state, and the following read catches the victim before it is overwritten.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "steps": 14,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "The missed faults all start with aggressor = victim = 0, so the test must force each cell to act as aggressor in both transition directions while the other cell still holds 0, then read the victim before it is rewritten. Alternating directions alone leaves some aggressor\u2011lower / aggressor\u2011higher windows uncovered, so an extra read\u2011expect\u20111 pass after a 1\u21920 aggressor transition (and the symmetric 0\u21921 window) is needed.\n\nTEST: up(w0) up(r0,w1) down(r1,w0,r0) up(r0,w1,r1) down(r1,w0) up(r0,w1) down(r1,w0) up(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0,r0) up(r0,w1,r1) down(r1,w0) up(r0,w1) down(r1,w0) up(r1,w0)",
+     "steps": 17,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "TEST: up(w0,r0,w1,r1) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1)",
+     "test": "up(w0,r0,w1,r1) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1) up(r1,w0,r0,w1) down(r1,w0,r0,w1)",
+     "steps": 32,
+     "fair": true,
+     "missed": [
+      "wrong_cell",
+      "both_cells_and",
+      "both_cells_or",
+      "change_flips-0",
+      "change_flips-1",
+      "change_sets-0-1",
+      "change_sets-1-1",
+      "held_while-0-1"
+     ]
+    },
+    {
+     "answer": "The key is to keep every read consistent with the previous sweep\u2019s write (so a fault\u2011free memory always passes), while alternating direction so each cell can be the aggressor before the victim in both address orders, and repeating the 0\u21921 / 1\u21920 transitions enough that a victim flipped or forced by the aggressor is read before being overwritten.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0)",
+     "steps": 17,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) down(w1) up(r1,w0) down(r0,w1) up(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1,w0) down(w1) up(r1,w0) down(r0,w1) up(r1)",
+     "steps": 15,
+     "fair": true,
+     "missed": []
+    }
+   ]
+  },
+  {
+   "solved": "up(w0) up(w1) down(r1,w0,r0) up(r0,w1,r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) down(r1)",
+   "steps": 21,
+   "cost": 0.1026,
+   "tries": [
+    {
+     "answer": "TEST: up(w0) down(r0,w1,r1,w0) up(r0)",
+     "test": "up(w0) down(r0,w1,r1,w0) up(r0)",
+     "steps": 6,
+     "fair": true,
+     "missed": [
+      "wrong_cell",
+      "both_cells_and",
+      "both_cells_or",
+      "change_flips-0",
+      "change_sets-0-0",
+      "change_sets-1-0",
+      "held_while-1-0"
+     ]
+    },
+    {
+     "answer": "The test is March C\u2212:\n\n1. `up(w0)` \u2014 initialize every cell to 0.\n2. `down(r0,w1)` \u2014 verify 0, then write 1.\n3. `up(r1,w0,r0)` \u2014 verify 1, write 0, verify 0.\n4. `down(r0,w1,r1)` \u2014 verify 0, write 1, verify 1.\n5. `up(r1)` \u2014 final verification of 1.\n\nEvery read expects a value previously written at that address, so a fault-free memory passes. The alternating directions ensure that either cell of an aggressor\u2013victim pair is accessed before the other, sensitizing the coupling and exposing it at the next read. The write\u2013read pairs catch the static victim faults and the write-restriction faults, while the 0\u21921 and 1\u21920 aggressor transitions catch the state-dependent victim faults.\n\nThe test uses \\(1+2+3+3+2=11\\) steps, below the 32-step limit.\n\nTEST: up(w0) down(r0,w1) up(r1,w0,r0) down(r0,w1,r1) up(r1)",
+     "test": "up(w0) down(r0,w1) up(r1,w0,r0) down(r0,w1,r1) up(r1)",
+     "steps": 10,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "No such march test exists under the stated fault model.\n\nChoose the initial state in which both the aggressor and victim contain 0.\n\n- **Fault 5:** Every access to the aggressor address operates on the victim cell. The two addresses therefore behave like one shared cell, and the aggressor\u2019s original contents are never observable again.\n- **Fault 6:** A write at either relevant address leaves both cells equal, and a read at the aggressor returns the AND of two equal bits, hence that common bit.\n- **Fault 7:** Similarly, the OR of two equal bits is that common bit.\n\nThus, from the initial `00` state, the faulty memory is observationally identical to a fault-free memory for every sweep and every step. Since the test must work for **all** initial bits, faults 5\u20137 cannot be guaranteed to be detected by any march test, regardless of length.\n\nTEST: no such test exists",
+     "problem": "not a march test: no such test exists"
+    },
+    {
+     "answer": "The test repeatedly initializes, complements, and re-initializes memory in alternating address directions. This ensures that, for either order of the aggressor and victim addresses:\n\n- each cell experiences both 0\u21921 and 1\u21920 writes,\n- the victim is read while the aggressor holds each required state,\n- each aggressor transition can disturb the victim before the victim is overwritten.\n\nA fault-free memory always reads back the value most recently written at that address.\n\nTEST: up(w0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) down(r0)",
+     "test": "up(w0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) down(r0)",
+     "steps": 14,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "The missed faults all share the same blind spot: with both cells initially 0, an aggressor that starts at 0 never makes the 1\u21920 transition (or holds 1) before the victim is read, so the coupling is never sensitized. Forcing every cell to 1 first, then driving each address through 1\u21920\u21921 while reading the neighbor, closes those cases. The write\u2013read order keeps every expected value previously written at that address.\n\nSteps: up(w0)=1, up(w1)=1, down(r1,w0,r0)=3, up(r0,w1,r1)=3, down(r0,w1,r1)=3, up(r1)=1 \u2192 12 steps (\u226432).\n\nTEST: up(w0) up(w1) down(r1,w0,r0) up(r0,w1,r1) down(r0,w1,r1) up(r1)",
+     "test": "up(w0) up(w1) down(r1,w0,r0) up(r0,w1,r1) down(r0,w1,r1) up(r1)",
+     "steps": 12,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "TEST: up(w0) up(w1) down(w1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1)",
+     "test": "up(w0) up(w1) down(w1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1)",
+     "steps": 16,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "The key is to drive every address through both transitions (1\u21920 and 0\u21921) in both address directions, and to read a cell after its neighbor has been disturbed, while keeping the last write and the final read consistent so a good memory passes. The sequence below initializes to 0, then to 1, then alternates full read/write/read sweeps in opposite directions, ending with a clean 0 read.\n\nTEST: up(w0) up(w1) down(r1,w0) up(r0,w1,r1) down(r1,w0,r0) up(r1,w0,r0) down(r0)",
+     "test": "up(w0) up(w1) down(r1,w0) up(r0,w1,r1) down(r1,w0,r0) up(r1,w0,r0) down(r0)",
+     "steps": 14,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "The test initializes memory to 0, then to 1, and repeatedly alternates the address direction while driving each address through both 1\u21920 and 0\u21921 transitions. Each transition is followed by a read of the neighboring cell before it can be rewritten, so the victim\u2019s coupling-induced change is observed. The final `down(r1)` exposes any remaining mismatch. Every read expects the value last written at that address, so a fault-free memory passes.\n\nThe test uses 21 steps, within the 32-step limit.\n\nTEST: up(w0) up(w1) down(r1,w0,r0) up(r0,w1,r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) down(r1)",
+     "test": "up(w0) up(w1) down(r1,w0,r0) up(r0,w1,r1) down(r1,w0,r0) up(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) down(r1)",
+     "steps": 21,
+     "fair": true,
+     "missed": []
+    }
+   ]
+  },
+  {
+   "solved": "up(w0) down(r0,w1) up(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+   "steps": 10,
+   "cost": 0.0238,
+   "tries": [
+    {
+     "answer": "The test must, for any ordered pair (aggressor, victim), be able to (a) write/read each cell to a known background, (b) read a cell after the other cell has been driven to the opposite value, and (c) do this in both address orders so that either cell can be the aggressor. An up sweep covers the case where the aggressor is the lower address; a down sweep covers the reverse. The sequence writes a 0 background, reads/checks and flips to 1, then sweeps down checking 1 and flipping to 0 while re\u2011checking 0, and finishes with an up sweep checking 1. This creates the 0\u21921 and 1\u21920 transitions at each cell while the other cell holds both backgrounds, in both directions, exposing the stuck\u2011at, transition, write\u2011coupling, AND/OR read, transition\u2011coupling, and state\u2011coupling faults before any later write can mask them.\n\nCount: 1 + 2 + 4 + 1 = 8 steps (\u2264 32). A fault\u2011free memory always reads the value it last wrote, so it passes.\n\nTEST: up(w0) up(r0,w1) down(r1,w0,r0,w1) up(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0,r0,w1) up(r1)",
+     "steps": 8,
+     "fair": true,
+     "missed": [
+      "both_cells_and",
+      "change_flips-1",
+      "change_sets-0-1",
+      "change_sets-1-1"
+     ]
+    },
+    {
+     "answer": "The key is to run both directions at both backgrounds, with a read-before-write in each sweep. That makes each cell act as aggressor before the victim in one sweep and after the victim in the other, so every transition/AND/OR/state coupling is observed before it can be overwritten.\n\nTEST: up(w0) down(r0,w1) up(r1,w0) up(r0,w1) down(r1,w0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) up(r0,w1) down(r1,w0)",
+     "steps": 9,
+     "fair": true,
+     "missed": [
+      "change_sets-0-1"
+     ]
+    },
+    {
+     "answer": "The missing case needs the aggressor (lower address) to make a 1\u21920 write while the victim still holds 0, then read the victim afterward before anything rewrites it. Adding a final up(r0) sweep leaves every cell at 0 in a good memory, but if fault 11 flipped the victim to 1 during the previous down sweep\u2019s lower-address write, that victim is read as 1 and the test fails.\n\nTEST: up(w0) down(r0,w1) up(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) up(r0,w1) down(r1,w0) up(r0)",
+     "steps": 10,
+     "fair": true,
+     "missed": []
+    }
+   ]
+  },
+  {
+   "solved": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+   "steps": 10,
+   "cost": 0.0566,
+   "tries": [
+    {
+     "answer": "The idea is to initialize every cell to 0, then repeatedly write the complement and read the expected value in both address directions. This forces every cell through 0\u21921 and 1\u21920 transitions (catching faults 1\u20134 and stuck-at faults), and because each address is accessed before and after every other address in both the up and down sweeps, any aggressor\u2192victim coupling (faults 5\u201317) is sensitized and read back before being overwritten. All reads expect values that were previously written, so a fault-free memory passes.\n\nTEST: up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r1)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r1)",
+     "steps": 14,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "The previous test ended with `down(r1)` immediately after a sweep that wrote `0` to every address, so a fault-free memory would fail the final reads. Ending the preceding sweep with `w1` makes all reads expect the last-written value.\n\nTEST: up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) up(r0,w1) down(r1)",
+     "steps": 8,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1)",
+     "steps": 12,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) up(r0,w1,r1)",
+     "test": "up(w0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) up(r0,w1,r1)",
+     "steps": 16,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) up(r0,w1,r1) down(r1,w0) up(r0,w1) down(r1) up(r0) up(r0,w1) down(r1) up(w0) down(r0)",
+     "test": "up(w0) down(r0,w1,r1) up(r1,w0,r0) down(r0,w1,r1) up(r1,w0,r0) up(r0,w1,r1) down(r1,w0) up(r0,w1) down(r1) up(r0) up(r0,w1) down(r1) up(w0) down(r0)",
+     "steps": 27,
+     "fair": false,
+     "missed": []
+    },
+    {
+     "answer": "TEST: up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "test": "up(w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "steps": 14,
+     "fair": true,
+     "missed": [
+      "change_sets-0-0",
+      "change_sets-0-1",
+      "change_sets-1-0",
+      "change_sets-1-1",
+      "held_while-0-0",
+      "held_while-1-1"
+     ]
+    },
+    {
+     "answer": "TEST: up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "test": "up(w0) up(r0,w1) down(r1,w0) down(r0,w1) up(r1,w0) down(r0)",
+     "steps": 10,
+     "fair": true,
+     "missed": []
+    }
+   ]
+  }
+ ]
+}

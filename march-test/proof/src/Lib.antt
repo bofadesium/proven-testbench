@@ -1,0 +1,5 @@
+-- March tests for memories: Contract says what it means that a test catches a fault, Decide works that out from two cells,
+-- and Proof shows that the answer is right for a memory of any size.
+pub mod Contract
+pub mod Decide
+pub mod Proof
