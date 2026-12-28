@@ -77,21 +77,22 @@ stuck cell, AnTT rejects it. `test_march.py` tries both.
 
 ## Run it
 
-You need Python 3.10, Verilator 5 (`sudo apt install verilator`, or from `testbench-agent/requirements.txt`) and AnTT. The script
-`testbench-agent/get_antt.sh` builds AnTT in about 20 minutes.
+Set up [`testbench-agent`](../testbench-agent/README.md#set-up) first, with the proof checker. The commands here use its Python
+environment, which has Verilator, and its AnTT.
 
 ```sh
+. testbench-agent/.venv/bin/activate
 cd march-test
 python3 check.py                                      # proves and simulates all tests of the table, without a model
 python3 check.py "up(w0) up(r0,w1) down(r1,w0,r0)"    # judges your own test
 python3 -m unittest
 ```
 
-To have Nemotron design tests again, set up `testbench-agent` with its key, and use its Python:
+To have Nemotron design tests again, put your key in `testbench-agent/.env`:
 
 ```sh
-../testbench-agent/.venv/bin/python ask_nemotron.py basic    # the first 8 kinds of fault
-../testbench-agent/.venv/bin/python ask_nemotron.py full     # all 14
+python3 ask_nemotron.py basic    # the first 8 kinds of fault
+python3 ask_nemotron.py full     # all 14
 ```
 
 Each request has the best test so far, the faults that AnTT says it overlooks, and what one of them does step by step.

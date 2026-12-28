@@ -58,10 +58,9 @@ class Tests(unittest.TestCase):
     def test_board(self):
         board = simulate.RTL.parent / "board"
         with tempfile.TemporaryDirectory() as folder:
-            subprocess.run(["verilator", "--binary", "-Wno-fatal", "-O3", "--top-module", "march_board_tb", "--Mdir", folder,
-                            "--build-jobs", "4", "march_board_tb.sv", "march_board.sv", "../rtl/march_engine.sv",
-                            "../rtl/faulty_ram.sv"], cwd=board, check=True, capture_output=True)
-            said = subprocess.run([Path(folder) / "Vmarch_board_tb", "+count=8"], cwd=board, capture_output=True, text=True).stdout
+            program = simulate.verilate(Path(folder), "march_board_tb", board / "march_board_tb.sv", board / "march_board.sv",
+                                        simulate.RTL / "march_engine.sv", simulate.RTL / "faulty_ram.sv")
+            said = subprocess.run([program, "+count=8"], cwd=board, capture_output=True, text=True).stdout
         self.assertRegex(said, r"SETTINGS 8 CAUGHT [1-7] BAD 0")
 
 
