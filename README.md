@@ -25,7 +25,8 @@ Every step marked with ★ is a direct call to **NVIDIA Nemotron 3.5 Super VL** 
 
 **Circuits without memory**, such as a decoder or an ALU. The contract is the circuit's function table.
 
-1. ★ Nemotron copies the table from a picture, and you approve the copy.
+1. ★ Nemotron copies the table from a picture, as a whole and row by row. The agent marks the cells where the readings differ,
+   and you approve the table.
 2. ★ Nemotron writes a model of the circuit. AnTT, the proof checker of Anthropic's
    [Rattle](https://github.com/anthropics/rattle), accepts it only with a proof that it follows the approved table.
 3. Verilator compares the circuit with the proven answer key on every input.
@@ -83,8 +84,8 @@ The first command builds AnTT, once. It took 14 to 20 minutes on 4 cores. The se
 
 **3. With Nemotron.** Join the [Nebius Builder Program](https://dev.nebius.com/builders), create an API key at
 [tokenfactory.nebius.com](https://tokenfactory.nebius.com), and put `NEBIUS_API_KEY=...` in a file named `.env` in the same
-folder. Never commit it. Git ignores `.env`. Then Nemotron copies the picture's table, you approve the copy, and Nemotron writes
-the model:
+folder. Never commit it. Git ignores `.env`. Then Nemotron copies the picture's table, you approve it, and Nemotron writes the
+model:
 
 ```sh
 python3 agent.py designs/lab9ALU/lab9ALU.sv designs/lab9ALU/fixed.sv --table designs/lab9ALU/table.png
@@ -96,12 +97,13 @@ This takes one to two minutes and costs about 4 cents.
 
 ## Results
 
-Measured on 2026-12-26 and 2026-12-27. The pages of the [agent](testbench-agent/README.md#results) and the
+Measured from 2026-12-26 to 2026-12-28. The pages of the [agent](testbench-agent/README.md#results) and the
 [RAM tests](march-test/README.md#results) have the details.
 
 | What Nemotron did | How often it worked |
 |---|---|
-| Copy a function table from a picture, by a vote of five copies | 6 of 6 simple tables. Not the one of the LS181, an ALU with 48 functions, which had to be corrected by hand |
+| Copy a function table from our own drawing | 18 of 18 runs, over six simple tables and 12 changed versions of them. Not the table of the LS181, an ALU with 48 functions, which had to be corrected by hand |
+| Copy TI's table of the SN74HC138 from a screenshot | 4 of 4 runs, with all 154 cells right |
 | Write a model that AnTT proves | 24 of 24 runs, over eight circuits |
 | Give facts that prove a correct circuit with memory | 10 of 10 runs, over two circuits |
 | Find a planted bug that 2,000 random sequences miss | 5 of 5 runs |
@@ -109,10 +111,15 @@ Measured on 2026-12-26 and 2026-12-27. The pages of the [agent](testbench-agent/
 
 The proven answer keys found all 49 bugs in seven circuits, the ALU's own one and 48 planted ones, without a false alarm.
 
+**Nemotron may write down what it expects instead of what is on the page.** We changed 8 cells in a screenshot of the table in
+TI's [SN74HC138 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc138.pdf). Of 35 copies of that whole table, only 5 were
+right, and 12 had the real chip's table in all 8 cells. So the agent also has it read each row by itself, where nothing shows
+what to expect. With that, the table was right in 4 of 4 runs.
+
 ## What isn't shown yet
 
-- **No page of a real datasheet has been tested.** All tables in the results are our own clean drawings, like the one above. We
-  don't know yet how well Nemotron copies a printed or scanned page.
+- **Only one table from a real datasheet has been tested**, and only as a clean screenshot. We don't know yet how well Nemotron
+  copies a scanned or photographed page.
 - **The agent reads tables, not timing diagrams.** For a circuit with memory, you write the contract by hand.
 - **The board projects haven't run on a board.** All three work in simulation, but they haven't been compiled in Quartus.
 - **The circuits are small.** Without memory, a circuit can have at most 20 input bits. The two examples with memory store eight
