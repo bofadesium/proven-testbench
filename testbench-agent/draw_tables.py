@@ -85,10 +85,10 @@ def decoder():
     for number in range(8):
         select = ["H" if number >> bit & 1 else "L" for bit in (2, 1, 0)]
         rows.append(cells("H L L") + select + ["L" if output == number else "H" for output in range(8)])
-    draw_table(HERE / "designs/dec138/table.png", "3-line to 8-line decoder: function table",
-               [("ENABLE", ["G1", "[G2A]", "[G2B]"]), ("SELECT", ["C", "B", "A"]),
-                ("OUTPUTS", [f"Y{number}" for number in range(8)])],
-               rows, [LEVELS, "A bar above a name marks an active-low signal. C is the most significant select bit."])
+    return ("3-line to 8-line decoder: function table",
+            [("ENABLE", ["G1", "[G2A]", "[G2B]"]), ("SELECT", ["C", "B", "A"]),
+             ("OUTPUTS", [f"Y{number}" for number in range(8)])],
+            rows, [LEVELS, "A bar above a name marks an active-low signal. C is the most significant select bit."])
 
 
 def comparator():
@@ -101,10 +101,10 @@ def comparator():
             rows.append(compare + cells("X X X") + cells(out))
     for cascade, out in (("H L L", "H L L"), ("L H L", "L H L"), ("X X H", "L L H"), ("H H L", "L L L"), ("L L L", "H H L")):
         rows.append(equal + cells(cascade) + cells(out))
-    draw_table(HERE / "designs/cmp85/table.png", "4-bit magnitude comparator: function table",
-               [("COMPARING INPUTS", ["A3, B3", "A2, B2", "A1, B1", "A0, B0"]),
-                ("CASCADING INPUTS", ["IGT", "ILT", "IEQ"]), ("OUTPUTS", ["QGT", "QLT", "QEQ"])],
-               rows, [LEVELS, "A and B are 4-bit words. A3 and B3 are the most significant bits."])
+    return ("4-bit magnitude comparator: function table",
+            [("COMPARING INPUTS", ["A3, B3", "A2, B2", "A1, B1", "A0, B0"]),
+             ("CASCADING INPUTS", ["IGT", "ILT", "IEQ"]), ("OUTPUTS", ["QGT", "QLT", "QEQ"])],
+            rows, [LEVELS, "A and B are 4-bit words. A3 and B3 are the most significant bits."])
 
 
 def encoder():
@@ -113,22 +113,22 @@ def encoder():
         inputs = ["X"] * number + ["L"] + ["H"] * (7 - number)
         code = ["L" if number >> bit & 1 else "H" for bit in (2, 1, 0)]
         rows.append(["L"] + inputs + code + ["L", "H"])
-    draw_table(HERE / "designs/enc148/table.png", "8-line to 3-line priority encoder: function table",
-               [("INPUTS", ["[EI]"] + [f"[I{i}]" for i in range(8)]), ("OUTPUTS", ["[A2]", "[A1]", "[A0]", "[GS]", "[EO]"])],
-               rows, [LEVELS, "A bar above a name marks an active-low signal."])
+    return ("8-line to 3-line priority encoder: function table",
+            [("INPUTS", ["[EI]"] + [f"[I{i}]" for i in range(8)]), ("OUTPUTS", ["[A2]", "[A1]", "[A0]", "[GS]", "[EO]"])],
+            rows, [LEVELS, "A bar above a name marks an active-low signal."])
 
 
 def alu():
     rows = [cells(select) + [function] for select, function in (
         ("L L L", "Clear"), ("H L L", "B minus A"), ("L H L", "A minus B"), ("H H L", "A plus B"),
         ("L L H", "A XOR B"), ("H L H", "A OR B"), ("L H H", "A AND B"), ("H H H", "Preset"))]
-    draw_table(HERE / "designs/alu381/table.png", "4-bit arithmetic logic unit: function table",
-               [("SELECT", ["S0", "S1", "S2"]), ("OUTPUT", ["F"])], rows,
-               ["H = HIGH voltage level, L = LOW voltage level.",
-                "A, B and F are 4-bit words. Clear makes every bit of F LOW, and Preset makes every bit HIGH.",
-                "Arithmetic is modulo 16 and uses the carry input CN, which is active HIGH:",
-                "A plus B adds CN. A minus B and B minus A give the full difference when CN is HIGH,",
-                "and one less than that when CN is LOW. CN has no effect on the other functions."])
+    return ("4-bit arithmetic logic unit: function table",
+            [("SELECT", ["S0", "S1", "S2"]), ("OUTPUT", ["F"])], rows,
+            ["H = HIGH voltage level, L = LOW voltage level.",
+             "A, B and F are 4-bit words. Clear makes every bit of F LOW, and Preset makes every bit HIGH.",
+             "Arithmetic is modulo 16 and uses the carry input CN, which is active HIGH:",
+             "A plus B adds CN. A minus B and B minus A give the full difference when CN is HIGH,",
+             "and one less than that when CN is LOW. CN has no effect on the other functions."])
 
 
 def function_generator():
@@ -150,12 +150,12 @@ def function_generator():
                A              | A minus 1        | A"""
     rows = [["H" if code >> bit & 1 else "L" for bit in (3, 2, 1, 0)] + [cell.strip() for cell in line.split("|")]
             for code, line in enumerate(table.splitlines())]
-    draw_table(HERE / "designs/alu181/table.png", "4-bit arithmetic logic unit: function table for active-high data",
-               [("SELECT", ["S3", "S2", "S1", "S0"]), ("M = H: LOGIC", ["F"]),
-                ("M = L: ARITHMETIC", ["[CN] = H (no carry)", "[CN] = L (with carry)"])], rows,
-               ["H = HIGH voltage level, L = LOW voltage level.",
-                "A, B and F are 4-bit words. In this table + means OR, AB means A AND B, and a bar inverts what is under it.",
-                "\"plus\" and \"minus\" are arithmetic, in 4-bit two's complement. The carry input has no effect when M = H."])
+    return ("4-bit arithmetic logic unit: function table for active-high data",
+            [("SELECT", ["S3", "S2", "S1", "S0"]), ("M = H: LOGIC", ["F"]),
+             ("M = L: ARITHMETIC", ["[CN] = H (no carry)", "[CN] = L (with carry)"])], rows,
+            ["H = HIGH voltage level, L = LOW voltage level.",
+             "A, B and F are 4-bit words. In this table + means OR, AB means A AND B, and a bar inverts what is under it.",
+             "\"plus\" and \"minus\" are arithmetic, in 4-bit two's complement. The carry input has no effect when M = H."])
 
 
 def segments():
@@ -165,11 +165,11 @@ def segments():
             + ["ON" if lit == "1" else "OFF" for lit in shape] for value, shape in enumerate(shapes)]
     rows.append(cells("BI L X X X X X") + ["OFF"] * 7)
     rows.append(cells("LT H L X X X X") + ["ON"] * 7)
-    draw_table(HERE / "designs/seg47/table.png", "BCD to seven-segment decoder: function table",
-               [("DECIMAL OR FUNCTION", [""]), ("INPUTS", ["[BI]", "[LT]", "D", "C", "B", "A"]),
-                ("SEGMENTS", list("abcdefg"))], rows,
-               [LEVELS, "D is the most significant bit. ON means that the output is LOW, since the outputs are active low.",
-                "BI = L turns every segment off, whatever the other inputs are."])
+    return ("BCD to seven-segment decoder: function table",
+            [("DECIMAL OR FUNCTION", [""]), ("INPUTS", ["[BI]", "[LT]", "D", "C", "B", "A"]),
+             ("SEGMENTS", list("abcdefg"))], rows,
+            [LEVELS, "D is the most significant bit. ON means that the output is LOW, since the outputs are active low.",
+             "BI = L turns every segment off, whatever the other inputs are."])
 
 
 def calculator():
@@ -177,18 +177,16 @@ def calculator():
         ("000", "Add", "A + B", "1 if out of range"), ("001", "Subtract", "A − B", "1 if out of range"),
         ("010", "Not used", "0", "0"), ("011", "Not used", "0", "0"), ("100", "Equal", "A = B", "0"),
         ("101", "Greater than", "A > B", "0"), ("110", "Less than", "A < B", "0"), ("111", "Is zero", "A = 0", "0"))]
-    draw_table(HERE / "designs/lab9ALU/table.png", "6-bit calculator ALU: operation table",
-               [("INPUT", ["operation"]), ("FUNCTION", [""]), ("OUTPUTS", ["result", "overflow"])], rows,
-               ["A, B and result are 6-bit words. Add and subtract take them as two's complement numbers, from −32 to 31.",
-                "overflow is 1 when the true sum or difference is out of that range. result then has its lowest 6 bits.",
-                "A comparison makes result 1 if it is true and 0 if it is false. It takes A and B as unsigned numbers."])
+    return ("6-bit calculator ALU: operation table",
+            [("INPUT", ["operation"]), ("FUNCTION", [""]), ("OUTPUTS", ["result", "overflow"])], rows,
+            ["A, B and result are 6-bit words. Add and subtract take them as two's complement numbers, from −32 to 31.",
+             "overflow is 1 when the true sum or difference is out of that range. result then has its lowest 6 bits.",
+             "A comparison makes result 1 if it is true and 0 if it is false. It takes A and B as unsigned numbers."])
 
+
+TABLES = {"lab9ALU": calculator, "dec138": decoder, "cmp85": comparator, "enc148": encoder, "alu381": alu, "seg47": segments,
+          "alu181": function_generator}  # what draw_table needs besides the path
 
 if __name__ == "__main__":
-    calculator()
-    decoder()
-    comparator()
-    encoder()
-    alu()
-    segments()
-    function_generator()
+    for name, table in TABLES.items():
+        draw_table(HERE / f"designs/{name}/table.png", *table())

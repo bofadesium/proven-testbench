@@ -12,17 +12,24 @@ from unittest import mock
 import antt
 import invariant
 import read_table
+import row_check
 import write_model
-from agent import load_contract
+from openai import OpenAIError
+from PIL import Image
+
+from agent import describe, load_contract
 from bugs import Bug, versions_of
 from clocked import ClockedContract
 from compare import score
+from compare_reading import approved, exchanged
+from draw_tables import TABLES
 from facts import State, false_in
 from netlist import Circuit, NetlistError
+from row_check import Line, check_rows, lines_of, plain
 from rules import Contract, Port, RuleError, evaluate, parse, read_ports
 from sequences import Tester, history, table
 from simulate import responses, set_at_once, simulate, verilator
-from table import Table, merge
+from table import Doubt, Table, merge
 
 DESIGNS = Path(__file__).resolve().parent / "designs"
 MODULE = """module gate (
@@ -92,6 +99,11 @@ class Scripted:
     def ask(self, messages, effort="medium"):
         self.sent.append(list(messages))
         return SimpleNamespace(text=self.answers.pop(0), cost=0.5, finished=True)
+
+
+def lines(*texts: str) -> list[Line]:
+    """Lines of a picture, each read once so far."""
+    return [Line(None, [text]) for text in texts]
 
 
 class Rules(unittest.TestCase):
@@ -205,6 +217,136 @@ class Tables(unittest.TestCase):
     def test_other_spellings_are_no_doubt(self):
         other = json.loads(json.dumps(TABLE).replace('"H"', '"1"').replace('"L"', '"LOW"'))
         self.assertEqual(merge([Table.from_json(*GATE, TABLE), Table.from_json(*GATE, other)])[1], [])
+
+
+class Rows(unittest.TestCase):
+    PAGE = ("EN|S1 S0|Y0 Y1 Y2 Y3", "H|X X|H H H H", "L|L L|L H H H", "L|L H|H L H H", "L|H L|H H L H", "L|H H|H H H L", "L = LOW")
+
+    def check(self, table: dict, page: tuple[str, ...], again: str = ""):
+        """Compares a table with a page of which some lines have to be read again."""
+        model = Scripted(*[again] * 20)
+        with mock.patch.object(row_check, "picture", return_value={}):
+            result = check_rows(model, Table.from_json(*GATE, table), [], 5, lines(*page))
+        self.prompts = [messages[0]["content"][1]["text"] for messages in model.sent]
+        return *result, len(model.sent)
+
+    def test_cuts_a_picture_into_its_lines(self):
+        for name, table in TABLES.items():
+            _, _, rows, notes = table()
+            with Image.open(DESIGNS / name / "table.png") as image:
+                self.assertEqual(len(lines_of(image)), 1 + 2 + len(rows) + len(notes), name)
+        self.assertEqual(lines_of(Image.new("RGB", (300, 200), "white")), [])
+
+    def test_reads_a_row_only_once_if_it_agrees(self):
+        table, doubts, unread, asked = self.check(TABLE, self.PAGE)
+        self.assertEqual((table.contract().expected(), doubts, unread, asked), (KEY, [], {}, 0))
+
+    def test_a_row_counts_more_than_the_copies(self):
+        table, doubts, unread, asked = self.check(changed(2, 4, "H"), self.PAGE, again=self.PAGE[3])
+        self.assertEqual((table.contract().expected(), unread, asked), (KEY, {}, 2))
+        self.assertEqual([(doubt.row, doubt.column, doubt.votes, doubt.alone) for doubt in doubts], [(2, 4, (("H", "1", 5),), "L")])
+
+    def test_one_slip_in_a_row_changes_nothing(self):
+        page = (*self.PAGE[:3], "L|L H|H H H H", *self.PAGE[4:])
+        table, doubts, unread, asked = self.check(TABLE, page, again=self.PAGE[3])
+        self.assertEqual((table.contract().expected(), doubts, unread, asked), (KEY, [], {}, 2))
+
+    def test_says_how_many_cells_there_are_when_it_asks_again(self):
+        """It can miscount a long run of the same letter."""
+        page, again = (*self.PAGE[:2], "L|L L|L H H H H", *self.PAGE[3:]), self.PAGE[2]
+        self.assertEqual(self.check(TABLE, page, again)[1:], ([], {}, 2))
+        self.assertTrue(all(prompt.endswith("There are 7 cells.") for prompt in self.prompts))
+        self.assertEqual(self.check(TABLE, tuple(f"name|{line}" for line in page), f"name|{again}")[1:], ([], {}, 2))
+        self.assertTrue(all(prompt.endswith("There are 8 cells.") for prompt in self.prompts))
+
+    def test_names_the_rows_that_it_cannot_compare(self):
+        page = (*self.PAGE[:3], "L|L H|H L H", *self.PAGE[4:])  # without one of its cells
+        table, doubts, unread, asked = self.check(TABLE, page, again="L|L H|H L H")
+        self.assertEqual((table.contract().expected(), doubts, unread, asked), (KEY, [], {3 - 1: "L|L H|H L H"}, 4))
+        self.assertEqual(self.check(TABLE, ())[2], dict.fromkeys(range(5), ""))
+
+    def test_knows_a_column_of_names(self):
+        names = ("", "Off", "None", "One", "Two", "Three", "")
+        for page in ([f"{name}|{line}" for name, line in zip(names, self.PAGE)],
+                     [line.replace("|", f"|{name}|", 1) for name, line in zip(names, self.PAGE)]):
+            self.assertEqual(self.check(TABLE, tuple(page))[1:], ([], {}, 0))
+
+    def test_keeps_the_copy_if_the_rows_contradict_each_other(self):
+        page = (*self.PAGE[:2], "H|L L|L H H H", *self.PAGE[3:])  # with the enable of row 1
+        table, doubts, _, _ = self.check(TABLE, page, again=page[2])
+        self.assertEqual(table.contract().expected(), KEY)
+        self.assertEqual([(doubt.row, doubt.column, doubt.alone) for doubt in doubts], [(1, 0, "H")])
+
+    def test_an_error_of_the_server_counts_as_no_answer(self):
+        model = SimpleNamespace(ask=mock.Mock(side_effect=OpenAIError("too many requests")))
+        with mock.patch.object(row_check, "picture", return_value={}):
+            self.assertEqual(row_check.check_rows(model, Table.from_json(*GATE, TABLE), [], 5, lines(*self.PAGE[1:3]))[2],
+                             dict.fromkeys(range(2, 5), ""))
+
+    def test_ignores_how_a_text_is_written(self):
+        for same in (("~A B", "A\u0305B", "~(A)B"), ("~(A B)", "~(AB)"), ("A - B", "A \u2212 B", "a \u2013 b"), ("A \u2295 B", "A ^ B"),
+                     ("A == B", "A = B"), ("A >= B", "A \u2265 B")):
+            self.assertEqual(len(set(map(plain, same))), 1, same)
+        self.assertNotEqual(plain("~(A B)"), plain("~A B"))
+
+    def test_the_drawings_show_the_approved_contracts(self):
+        """Also after some rows have exchanged their outputs."""
+        def shown(drawing: tuple) -> list[list[str]]:
+            _, groups, rows, _ = drawing
+            headings = [heading for _, columns in groups for heading in columns]  # a column of names has none
+            return [[plain(re.sub(r"\[(.*?)\]", r"~(\1)", text)) for heading, text in zip(headings, row) if heading] for row in rows]
+
+        def meant(contract: dict) -> list[list[str]]:
+            return [[plain(cell if isinstance(cell, str) else next(iter(cell))) for cell in row] for row in contract["rows"]]
+
+        for name, table in TABLES.items():
+            self.assertEqual(shown(table()), meant(approved(name)[1]))
+        for name in ("dec138", "lab9ALU", "seg47"):
+            drawing, contract = exchanged(name, 1)
+            self.assertEqual(shown(drawing), meant(contract))
+            self.assertEqual(sum(one != other for one, other in zip(meant(contract), meant(approved(name)[1]))), 4)
+
+
+class Approval(unittest.TestCase):
+    def test_says_what_to_check(self):
+        doubts = [Doubt(1, 4, (("L", "0", 4), ("H", "1", 1)), alone="H"), Doubt(2, 3, (("H", "1", 3), ("H", "0", 2)), alone="H", fits="1")]
+        text = describe(read_table.Reading(Table.from_json(*GATE, TABLE), doubts, 5, {3: "L|H L|H H L", 4: ""}), 5)
+        for part in ("5 of 5 copies", "3 of 5 rows were also read by themselves", "**H** ?", "\n| 3 | ", "\n| **4** ? | ",
+                     "row 2, Y1: the copies have 'L' (`0`) 4 times, 'H' (`1`) once. The row by itself has 'H'.\n",
+                     "row 3, Y0: the copies have 'H' (`1`) 3 times, 'H' (`0`) 2 times. Worked examples fit `1`.\n",
+                     "row 4: by itself, it was read as 'L|H L|H H L'.\n", "row 5: it couldn't be read by itself."):
+            self.assertIn(part, text)
+
+
+class Examples(unittest.TestCase):
+    """An ALU whose table is clear, but the copies understand its subtraction in different ways."""
+    PORTS = ("alu", [Port("a", 4), Port("b", 4), Port("c", 1)], [Port("y", 4)])
+
+    def settle(self, meanings: list[str], truth) -> tuple[str, str | None]:
+        """What the table means after Nemotron has worked out examples, if its answers follow the truth."""
+        data = {"columns": [{"heading": "C", "signal": "c"}, {"heading": "Y", "signal": "y"}],
+                "rows": [["L", "A minus B"], ["H", "A"]], "meanings": {"L": "0", "H": "1", "A": "a", "A minus B": meanings[0]}}
+        doubt = Doubt(0, 1, tuple(("A minus B", meaning, 5 - n) for n, meaning in enumerate(meanings)), alone="A minus B")
+
+        def ask(messages):
+            values = {name: int(value) for name, value in re.findall(r"\b([abc]) = (\d+)", messages[0]["content"][1]["text"])}
+            self.assertEqual(values["c"], 0)  # the row doesn't apply to other inputs
+            return SimpleNamespace(text=str(truth(**values)))
+
+        with mock.patch.object(read_table, "picture", return_value={}), mock.patch.object(
+                Path, "read_text", return_value="module alu(input [3:0] a, b, input c, output [3:0] y);"):
+            table, (doubt,) = read_table.work_out(SimpleNamespace(ask=ask), Path("alu.sv"), Path("table.png"),
+                                                  Table.from_json(*self.PORTS, data), [doubt])
+        return table.rows[0][1].meaning, doubt.fits
+
+    def test_the_meaning_that_fits_them_counts(self):
+        meanings = ["a - b + 1", "a - b", "b - a"]
+        for meaning, truth in zip(meanings, (lambda a, b, c: (a - b + 1) % 16, lambda a, b, c: (a - b) % 16, lambda a, b, c: (b - a) % 16)):
+            self.assertEqual(self.settle(meanings, truth), (meaning, meaning))
+
+    def test_the_vote_stays_if_none_fits(self):
+        self.assertEqual(self.settle(["a - b + 1", "a - b"], lambda a, b, c: "I can't say"), ("a - b + 1", None))
+        self.assertEqual(self.settle(["a + b", "b + a"], lambda a, b, c: (a + b) % 16), ("a + b", None))  # nothing tells them apart
 
 
 class Reading(unittest.TestCase):

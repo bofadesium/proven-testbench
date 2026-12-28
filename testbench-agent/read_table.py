@@ -1,10 +1,13 @@
-"""Copies a function table from a picture, with Nemotron. It reads the picture several times and compares the copies."""
+"""Copies a function table from a picture, with Nemotron. It reads the picture several times, whole and line by line."""
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from openai import OpenAIError
+
+from row_check import check_rows, plain, read_lines
 from rules import RuleError, read_ports
 from table import Doubt, MissingMeanings, Table, merge
 from token_factory import Nemotron, picture
@@ -40,12 +43,20 @@ Reply with one ```json block, such as
 - The comments in the module say how its ports match the names in the picture. A port that ends in _n is the same
   signal as the name with a bar, with the same level: L is 0 and H is 1."""
 
+EXAMPLE = """The picture shows the function table of a digital circuit with this SystemVerilog header:
+
+{header}
+
+Take the row with {row}. The inputs are {inputs}. What is {output} then, going by the table and the notes around it?
+Reply with only the value, as a decimal number from 0 to {most}."""
+
 
 @dataclass
 class Reading:
     table: Table
-    doubts: list[Doubt]  # the cells that the copies don't agree on
+    doubts: list[Doubt]  # the cells that weren't always read in the same way
     copies: int  # how many copies were compared
+    unread: dict[int, str]  # the rows that couldn't be compared with their line of the picture, and what was read there
 
 
 def header_of(source: str) -> str:
@@ -86,23 +97,65 @@ def read_once(model: Nemotron, circuit: Path, image: Path, attempts: int = 4, ef
 
 
 def read_table(model: Nemotron, circuit: Path, image: Path, copies: int = 5) -> Reading:
-    """Copies the table several times at once, and takes the most common reading of every cell."""
+    """Copies the table several times at once, and takes the most common reading of every cell.
+
+    What a row says when it is read by itself counts more than the copies. So does a meaning that fits worked examples.
+    """
     def attempt(_):
         try:
             return read_once(model, circuit, image)
         except RuleError as error:
             return error
 
-    with ThreadPoolExecutor(copies) as pool:
+    with ThreadPoolExecutor(copies + 1) as pool:
+        lines = pool.submit(read_lines, model, image)
         answers = list(pool.map(attempt, range(copies)))
     tables = [answer for answer in answers if isinstance(answer, Table)]
     if not tables:
         raise answers[0]
     table, doubts, used = merge(tables)
-    problem = table.contract().problem()
-    if problem:
+    table, doubts, unread = check_rows(model, table, doubts, used, lines.result())
+    table, doubts = work_out(model, circuit, image, table, doubts)
+    if problem := table.problem():
         raise RuleError(f"the copies differ too much: {problem}")
-    return Reading(table, doubts, used)
+    return Reading(table, doubts, used, unread)
+
+
+def work_out(model: Nemotron, circuit: Path, image: Path, table: Table, doubts: list[Doubt]) -> tuple[Table, list[Doubt]]:
+    """Settles which meaning is right where the copies give the same text several ones.
+
+    Nemotron is better at an example than at a formula, so it says what the output is for inputs on which the meanings differ.
+    """
+    header, shown = header_of(circuit.read_text()), picture(image)
+
+    def ask(doubt: Doubt, values: dict[str, int]) -> str:
+        _, high, low = table.places[doubt.column]
+        prompt = EXAMPLE.format(
+            header=header, output=table.columns[doubt.column].signal, most=2 ** (high - low + 1) - 1,
+            row=", ".join(f"{column.heading}: {cell.text}" for column, cell in zip(table.columns, table.rows[doubt.row])),
+            inputs=", ".join(f"{name} = {value}" for name, value in values.items()))
+        try:
+            return model.ask([{"role": "user", "content": [shown, {"type": "text", "text": prompt}]}]).text.strip()
+        except OpenAIError:
+            return ""
+
+    def settle(doubt: Doubt) -> Doubt:
+        text, place = plain(table.rows[doubt.row][doubt.column].text), table.places[doubt.column]
+        meanings = [meaning for other, meaning, _ in doubt.votes if plain(other) == text]
+        if len(meanings) < 2 or not place or place[0] not in table.outputs:
+            return doubt
+        examples = table.examples(doubt.row, doubt.column, meanings)
+        answers = [ask(doubt, values) for values, _ in examples]
+        fits = [sum(answer == str(results[n]) for answer, (_, results) in zip(answers, examples)) for n in range(len(meanings))]
+        best = max(fits)
+        return replace(doubt, fits=meanings[fits.index(best)]) if best > len(examples) / 2 and fits.count(best) == 1 else doubt
+
+    with ThreadPoolExecutor(16) as pool:
+        settled = list(pool.map(settle, doubts))
+    changes = {(doubt.row, doubt.column): replace(table.rows[doubt.row][doubt.column], meaning=doubt.fits)
+               for doubt in settled if doubt.fits}
+    changed = table.changed(changes)
+    return (changed, settled) if changes and not changed.problem() else (table, doubts)
 
 
 def json_in(text: str) -> dict:

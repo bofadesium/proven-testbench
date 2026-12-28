@@ -2,6 +2,7 @@
 import random
 import re
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from rules import Contract, Port, RuleError, evaluate, parse, width
@@ -28,7 +29,9 @@ class Doubt:
     """A cell that was read in different ways."""
     row: int
     column: int
-    votes: tuple  # of (text, meaning, number of readings), with the chosen one first
+    votes: tuple  # of (text, meaning, number of copies), with the most common one first
+    alone: str | None = None  # what is there when the row is read by itself
+    fits: str | None = None  # the meaning that fits examples, where the copies give the same text several meanings
 
 
 class MissingMeanings(RuleError):
@@ -127,7 +130,37 @@ class Table:
                          for row in self.rows],
                 "meanings": usual}
 
+    def changed(self, cells: dict[tuple[int, int], Cell]) -> "Table":
+        """The table with other cells in some places, given as (row, column)."""
+        return Table(self.name, self.inputs, self.outputs, self.columns, [
+            [cells.get((r, c), cell) for c, cell in enumerate(row)] for r, row in enumerate(self.rows)])
+
     # --- To rules ----------------------------------------------------------------------------------------
+
+    def problem(self) -> str | None:
+        """Why the table can't be a contract, such as two rows that disagree."""
+        try:
+            return self.contract().problem()
+        except RuleError as error:
+            return str(error)
+
+    def examples(self, row: int, column: int, meanings: list[str]) -> list[tuple[dict[str, int], list[int]]]:
+        """Inputs to which a row applies and on which the meanings of an output differ, with what each of them gives.
+
+        There are as many as meanings, and together they tell apart as many of the meanings as possible.
+        """
+        when = parse(self._when(row + 1, self.rows[row], self.columns[column].when), self.ports)
+        bits = self.places[column][1] - self.places[column][2] + 1
+        trees, found, chosen = [parse(meaning, self.ports) for meaning in meanings], [], []
+        for values in samples_of(self.inputs):
+            if evaluate(when, values, self.ports):
+                results = [evaluate(tree, values, self.ports, bits) % 2 ** bits for tree in trees]
+                if len(set(results)) > 1:
+                    found.append((values, results))
+        while found and len(chosen) < len(meanings):
+            chosen.append(max(found, key=lambda example: len(set(zip(*(results for _, results in chosen), example[1])))))
+            found.remove(chosen[-1])
+        return chosen
 
     def contract(self) -> Contract:
         """One rule for each row, or for each row and mode."""
@@ -188,16 +221,20 @@ class Table:
 
     # --- For a person ------------------------------------------------------------------------------------
 
-    def markdown(self, doubts: list[Doubt] = ()) -> str:
-        """The table in the layout of the picture. Cells that were read in different ways are bold."""
+    def markdown(self, doubts: list[Doubt] = (), unread: Collection[int] = ()) -> str:
+        """The table in the layout of the picture.
+
+        A question mark follows a cell that was read in different ways, and the number of a row that couldn't be compared.
+        """
         unsure = {(doubt.row, doubt.column) for doubt in doubts}
         lines = ["| Row | " + " | ".join(column.heading for column in self.columns) + " |",
                  "|---" * (len(self.columns) + 1) + "|",
                  "| | " + " | ".join((f"`{column.signal}`" if column.signal else "")
                                      + (f" when `{column.when}`" if column.when else "") for column in self.columns) + " |"]
         for r, row in enumerate(self.rows):
-            lines.append(f"| {r + 1} | " + " | ".join(f"**{cell.text}** ?" if (r, c) in unsure else cell.text
-                                                      for c, cell in enumerate(row)) + " |")
+            number = f"**{r + 1}** ?" if r in unread else r + 1
+            lines.append(f"| {number} | " + " | ".join(f"**{cell.text}** ?" if (r, c) in unsure else cell.text
+                                                       for c, cell in enumerate(row)) + " |")
         lines += ["", "What the cells mean:"]
         for text, meanings in self.meanings().items():
             if set(meanings) <= {text, f"{len(text)}'b{text}"}:

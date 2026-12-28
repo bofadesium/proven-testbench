@@ -1,7 +1,8 @@
 """Tests a SystemVerilog circuit against a contract that you approve, and proves what a test can't show.
 
 A circuit without memory, from the function table in its datasheet:
-1. Nemotron copies the table from a picture. It does so several times, and the copies are compared.
+1. Nemotron copies the table from a picture. It does so several times, as a whole and row by row, and the agent marks the
+   cells where the readings differ.
 2. You check the table. It is the contract, and nothing after this step can change it.
 3. Nemotron writes a model of the circuit in AnTT, the proof language of Rattle. AnTT accepts it only with a proof that
    it meets the contract for every input.
@@ -48,11 +49,22 @@ def load_contract(path: Path, source: str) -> Contract | ClockedContract:
 
 def describe(reading: Reading, asked: int) -> str:
     """What a person needs to check a table against its picture."""
-    lines = [reading.table.markdown(reading.doubts), "",
-             f"{reading.copies} of {asked} copies had the same columns and rows, and each cell shows their most common text."]
+    table, compared = reading.table, len(reading.table.rows) - len(reading.unread)
+    lines = [table.markdown(reading.doubts, reading.unread), "",
+             f"{reading.copies} of {asked} copies had the same columns and rows, and each cell shows their most common text.",
+             f"{compared} of {len(table.rows)} rows were also read by themselves, which counts more than the copies."]
     for doubt in reading.doubts:
-        votes = ", ".join(f"{text!r} (`{meaning}`) {count} times" for text, meaning, count in doubt.votes)
-        lines.append(f"Not sure about row {doubt.row + 1}, {reading.table.columns[doubt.column].heading}: read as {votes}.")
+        votes = ", ".join(f"{text!r} (`{meaning}`) {f'{count} times' if count > 1 else 'once'}"
+                          for text, meaning, count in doubt.votes)
+        line = f"Not sure about row {doubt.row + 1}, {table.columns[doubt.column].heading}: the copies have {votes}."
+        if doubt.alone and any(text != doubt.alone for text, _, _ in doubt.votes):
+            line += f" The row by itself has {doubt.alone!r}."
+        if doubt.fits:
+            line += f" Worked examples fit `{doubt.fits}`."
+        lines.append(line)
+    for row, text in reading.unread.items():
+        lines.append(f"Not sure about row {row + 1}: by itself, it was read as {text!r}." if text else
+                     f"Not sure about row {row + 1}: it couldn't be read by itself.")
     return "\n".join(lines)
 
 
