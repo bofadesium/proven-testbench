@@ -191,7 +191,11 @@ wrong and would have reported a correct circuit as broken, and the fifth program
 the table and proves a model, but no person corrects the table. An ordinary answer key is a Python program, which is compared with
 the circuit on every input. An ordinary testbench is written in SystemVerilog, and errors of the compiler go back up to twice.
 
-A test is only usable if it passes the correct circuit. Measured on 2026-12-29 over 16 circuits, nine of them new:
+A test is only usable if it passes the correct circuit. Measured on 2026-12-29 over 16 circuits, nine of them new.
+
+These runs used the agent as it was before it [read each formula by itself](#why-it-reads-each-formula-by-itself), and before it tried
+every input in two orders. They haven't been repeated since. In them, the agent always got the LS181 wrong. The agent as it is
+now copied that table right in 7 of 10 other runs.
 
 | | Agent | Ordinary key | Ordinary testbench |
 |---|---|---|---|

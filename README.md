@@ -136,7 +136,7 @@ what to expect. With that, the table was right in 4 of 4 runs.
 
 | Folder | What it has |
 |---|---|
-| [`testbench-agent/`](testbench-agent/) | The agent, ten example circuits with contracts and planted bugs, and two DE2-115 board projects |
+| [`testbench-agent/`](testbench-agent/) | The agent, nineteen example circuits with contracts and planted bugs, and two DE2-115 board projects |
 | [`march-test/`](march-test/) | RAM tests that Nemotron designs, the proof of what they catch, and a DE2-115 board project |
 | [`nemotron-starter/`](nemotron-starter/) | A small web app that asks Nemotron about an image or a PDF page, with one example tool |
 
