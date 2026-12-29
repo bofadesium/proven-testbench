@@ -1,0 +1,9 @@
+[
+  {"name": "The strobe is taken as active high", "edits": [["!g_n", "g_n"]]},
+  {"name": "The strobe is ignored", "edits": [["if (!g_n) ", ""]]},
+  {"name": "A is taken as the most significant select bit", "edits": [["d[sel]", "d[{sel[0], sel[1], sel[2]}]"]]},
+  {"name": "The inputs are numbered from the other end", "edits": [["d[sel]", "d[~sel]"]]},
+  {"name": "The two outputs are the same", "edits": [["~y", "y"]]},
+  {"name": "Both outputs are low when the strobe is high", "edits": [["w = ~y", "w = ~y && !g_n"]]},
+  {"name": "Input 7 selects input 6", "edits": [["d[sel]", "d[sel == 3'd7 ? 3'd6 : sel]"]]}
+]

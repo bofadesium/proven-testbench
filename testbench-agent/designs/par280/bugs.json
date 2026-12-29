@@ -1,0 +1,9 @@
+[
+  {"name": "The two outputs are swapped", "edits": [["odd  = ^d", "odd  = ~^d"]]},
+  {"name": "Input 8 is left out", "edits": [["^d", "^d[7:0]"]]},
+  {"name": "Input 0 is left out", "edits": [["^d", "^d[8:1]"]]},
+  {"name": "The outputs are the same", "edits": [["~odd", "odd"]]},
+  {"name": "No high input doesn't count as even", "edits": [["~odd", "~odd && d != 0"]]},
+  {"name": "Nine high inputs count as even", "edits": [["^d", "^d ^ (&d)"]]},
+  {"name": "Two inputs are ORed", "edits": [["^d", "^d[8:2] ^ (d[1] | d[0])"]]}
+]

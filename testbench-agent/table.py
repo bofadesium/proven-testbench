@@ -30,8 +30,10 @@ class Doubt:
     row: int
     column: int
     votes: tuple  # of (text, meaning, number of copies), with the most common one first
-    alone: str | None = None  # what is there when the row is read by itself
-    fits: str | None = None  # the meaning that fits examples, where the copies give the same text several meanings
+    alone: str | None = None  # what is there when the row or the cell is read by itself
+    fits: str | None = None  # the meaning that fits examples, where the same text was given several meanings
+    asked: tuple = ()  # of (meaning, number of times), when Nemotron was asked only for the meanings of the texts
+    sure: bool = False  # whether enough of those answers agree, so that no examples are needed
 
 
 class MissingMeanings(RuleError):

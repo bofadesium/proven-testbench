@@ -1,7 +1,7 @@
 """Measures how well the agent copies tables, also ones that differ from what Nemotron may expect of a part.
 
 For that it draws each sample table once more, with the outputs of some rows exchanged. It counts the right cells twice: in
-the vote of the copies, and after each row was also read by itself.
+the vote of the copies, and after the rows and the formulas were also read by themselves.
 """
 import argparse
 import json
@@ -79,7 +79,7 @@ def measure(name: str, seed: int | None) -> dict:
 
     return {"circuit": name, "seed": seed, "cells": len(places), "exchanged": len(differences(before, right)),
             "vote": {"wrong": differences(voted, right), "same_contract": agrees(voted, right)},
-            "with_rows": {"wrong": differences(after, right), "same_contract": agrees(after, right)},
+            "alone": {"wrong": differences(after, right), "same_contract": agrees(after, right)},
             "doubts": [asdict(doubt) for doubt in reading.doubts], "not_compared": reading.unread, "cost": model.spent}
 
 
@@ -89,7 +89,7 @@ def agrees(table: Table, right: Table) -> bool:
 
 
 def summary(results: list[dict]) -> str:
-    lines = ["| Table | Outputs | Cells | Wrong in the vote of the copies | Wrong after reading each row by itself | "
+    lines = ["| Table | Outputs | Cells | Wrong in the vote of the copies | Wrong after reading rows and formulas by themselves | "
              "Cells to check | Cost |", "|---|---|---|---|---|---|---|"]
     for result in results:
         kind = "as they are" if result["seed"] is None else f"exchanged in {2 * PAIRS} rows"
@@ -97,7 +97,7 @@ def summary(results: list[dict]) -> str:
             lines.append(f"| {result['circuit']} | {kind} | no usable copy: {result['error']} | | | | ${result['cost']:.3f} |")
             continue
         vote, rows = (f"{len(result[way]['wrong'])}, so the contract is {'right' if result[way]['same_contract'] else 'wrong'}"
-                      for way in ("vote", "with_rows"))
+                      for way in ("vote", "alone"))
         lines.append(f"| {result['circuit']} | {kind} | {result['cells']}, {result['exchanged']} of them exchanged | {vote} | "
                      f"{rows} | {len(result['doubts'])}, and {len(result['not_compared'])} rows | ${result['cost']:.3f} |")
     return "\n".join(lines)

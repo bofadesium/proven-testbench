@@ -1,0 +1,13 @@
+model : ℕ → ℕ
+model bcd =
+  if eqb bcd 0 then 1022
+  else if eqb bcd 1 then 1021
+  else if eqb bcd 2 then 1019
+  else if eqb bcd 3 then 1015
+  else if eqb bcd 4 then 1007
+  else if eqb bcd 5 then 991
+  else if eqb bcd 6 then 959
+  else if eqb bcd 7 then 895
+  else if eqb bcd 8 then 767
+  else if eqb bcd 9 then 511
+  else 1023

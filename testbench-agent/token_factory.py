@@ -1,13 +1,17 @@
 """Calls NVIDIA Nemotron 3.5 Super VL on Nebius Token Factory."""
 import base64
 import io
+import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
 from PIL import Image
+
+from rules import RuleError
 
 load_dotenv()  # reads a local .env file if there is one
 
@@ -25,12 +29,12 @@ class Reply:
     finished: bool  # False if the reply was cut off
 
 
-def picture(image: Path | Image.Image) -> dict:
-    """An image as a part of a message. Small ones are enlarged, so that thin marks such as a bar stay visible."""
+def picture(image: Path | Image.Image, width: int = PICTURE_WIDTH) -> dict:
+    """An image as a part of a message. Those below this width are enlarged, so that thin marks such as a bar stay visible."""
     image = (image if isinstance(image, Image.Image) else Image.open(image)).convert("RGB")
-    scale = PICTURE_WIDTH / image.width
+    scale = width / image.width
     if scale > 1:
-        image = image.resize((PICTURE_WIDTH, round(image.height * scale)), Image.Resampling.LANCZOS)
+        image = image.resize((width, round(image.height * scale)), Image.Resampling.LANCZOS)
     data = io.BytesIO()
     image.save(data, "PNG")
     return {"type": "image_url",
@@ -58,3 +62,14 @@ class Nemotron:
                 + usage.completion_tokens * PRICE_OUTPUT) / 1e6
         self.spent += cost
         return Reply(choice.message.content or "", cost, choice.finish_reason == "stop")
+
+
+def json_in(text: str) -> dict:
+    blocks = re.findall(r"```(?:json)?\s*\n(.*?)```", text, re.S)
+    try:
+        data = json.loads(blocks[-1] if blocks else text)
+    except json.JSONDecodeError as error:
+        raise RuleError(f"the answer is not JSON: {error}") from error
+    if not isinstance(data, dict):
+        raise RuleError("the answer is not a JSON object")
+    return data

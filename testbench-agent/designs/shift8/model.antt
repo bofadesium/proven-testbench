@@ -1,0 +1,17 @@
+msb : ℕ → Bool
+msb a = not (eqb (a / 128) 0)
+
+lsb : ℕ → Bool
+lsb a = not (eqb (a % 2) 0)
+
+model : ℕ → ℕ → Bool → (ℕ × Bool)
+model op a cin =
+  if eqb op 0 then (a, cin)
+  else if eqb op 1 then (((a % 128) * 2), msb a)
+  else if eqb op 2 then ((a / 2), lsb a)
+  else if eqb op 3 then (((a / 128) * 128 + (a / 2)), lsb a)
+  else if eqb op 4 then (((a % 128) * 2 + (a / 128)), msb a)
+  else if eqb op 5 then (((a % 2) * 128 + (a / 2)), lsb a)
+  else if eqb op 6 then (((a % 128) * 2 + (bit cin)), msb a)
+  else if eqb op 7 then (((bit cin) * 128 + (a / 2)), lsb a)
+  else (0, false)

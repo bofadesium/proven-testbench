@@ -65,7 +65,10 @@ def describe(reading: Reading, asked: int) -> str:
                           for text, meaning, count in doubt.votes)
         line = f"Not sure about row {doubt.row + 1}, {table.columns[doubt.column].heading}: the copies have {votes}."
         if doubt.alone and any(text != doubt.alone for text, _, _ in doubt.votes):
-            line += f" The row by itself has {doubt.alone!r}."
+            line += f" By itself, it was read as {doubt.alone!r}."
+        if doubt.asked:
+            line += " Asked only for the meaning, Nemotron said " + ", ".join(
+                f"`{meaning}` {f'{count} times' if count > 1 else 'once'}" for meaning, count in doubt.asked) + "."
         if doubt.fits:
             line += f" Worked examples fit `{doubt.fits}`."
         lines.append(line)

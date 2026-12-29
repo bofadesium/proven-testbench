@@ -99,12 +99,13 @@ This takes one to two minutes and costs about 4 cents.
 
 ## Results
 
-Measured from 2026-12-26 to 2026-12-28. The pages of the [agent](testbench-agent/README.md#results) and the
+Measured from 2026-12-26 to 2026-12-29. The pages of the [agent](testbench-agent/README.md#results) and the
 [RAM tests](march-test/README.md#results) have the details.
 
 | What Nemotron did | How often it worked |
 |---|---|
-| Copy a function table from our own drawing | 18 of 18 runs, over six simple tables and 12 changed versions of them. Not the table of the LS181, an ALU with 48 functions, which had to be corrected by hand |
+| Copy a function table from our own drawing | 18 of 18 runs, over six simple tables and 12 changed versions of them |
+| Copy the table of the LS181, an ALU with 48 functions | 7 of 10 runs. In the others, 1 to 4 formulas were wrong, each marked for a person to check |
 | Copy TI's table of the SN74HC138 from a screenshot | 4 of 4 runs, with all 154 cells right |
 | Write a model that AnTT proves | 24 of 24 runs, over eight circuits |
 | Give facts that prove a correct circuit with memory | 10 of 10 runs, over two circuits |

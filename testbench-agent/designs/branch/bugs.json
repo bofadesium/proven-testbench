@@ -1,0 +1,9 @@
+[
+  {"name": "Signed less-than compares unsigned", "edits": [["$signed(a) < $signed(b)", "a < b "]]},
+  {"name": "Signed greater-or-equal compares unsigned", "edits": [["$signed(a) >= $signed(b)", "a >= b "]]},
+  {"name": "Unsigned less-than compares signed", "edits": [["= a < b;", "= $signed(a) < $signed(b);"]]},
+  {"name": "Signed greater-or-equal leaves out equal", "edits": [["$signed(a) >= $signed(b)", "$signed(a) > $signed(b)"]]},
+  {"name": "The unused codes take the branch", "edits": [["1'b0", "1'b1"]]},
+  {"name": "Equality leaves out the top bit", "edits": [["a == b", "a[3:0] == b[3:0]"]]},
+  {"name": "The signed and unsigned codes are swapped", "edits": [["3'b100", "3'b110 "], ["3'b110", "3'b100 "]]}
+]
