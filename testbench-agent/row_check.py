@@ -19,7 +19,8 @@ from token_factory import Nemotron, picture
 
 DARK = 128  # a pixel below this is ink
 MOST_TRIES = 5  # how often a line is read at most. Once is enough if it says the same as the table
-SAME = str.maketrans({"−": "-", "–": "-", "×": "x", "⊕": "^", "≤": "<=", "≥": ">=", "≠": "!="})  # other ways to write a sign
+SAME = str.maketrans({"−": "-", "–": "-", "×": "x", "⊕": "^", "≤": "<=", "≥": ">=", "≠": "!=",
+                      "O": "0", "o": "0"})  # other ways to write a sign, and two that look the same
 
 PROMPT = """The picture shows one line of a table. Copy the text of its cells from left to right, exactly as it is in the picture, and
 separate the cells by |. Write a bar above something as ~ in front of it, with parentheses around more than one letter: ~A, ~(A B),
@@ -100,10 +101,11 @@ def check_rows(model: Nemotron, table: Table, doubts: list[Doubt], copies: int,
     Also returns the rows that can't be compared, with what was read there.
     """
     rows = [[plain(cell.text) for cell in row] for row in table.rows]
-    found, columns = match(rows, lines)
+    found, names = match(rows, lines)
+    columns = len(rows[0]) + (names is not None)
     while again := [line for line, cells in found if line and cells is None and len(line.tries) < MOST_TRIES]:
         read(model, again, 2, f"{PROMPT} There are {columns} cells.")  # it can miscount a long run of the same letter
-        found, columns = match(rows, lines)
+        found, names = match(rows, lines)
 
     unsure, changes = {(doubt.row, doubt.column): doubt for doubt in doubts}, {}
     for r, (_, cells) in enumerate(found):
@@ -120,8 +122,9 @@ def check_rows(model: Nemotron, table: Table, doubts: list[Doubt], copies: int,
             {r: line.tries[0] if line else "" for r, (line, cells) in enumerate(found) if cells is None})
 
 
-def match(rows: list[list[str]], lines: list[Line]) -> tuple[list[tuple[Line | None, list[str] | None]], int]:
-    """Finds the line for each row and the cells that it has. Also returns how many columns the picture has.
+def match(rows: list[list[str]], lines: list[Line]) -> tuple[list[tuple[Line | None, list[str] | None]], int | None]:
+    """Finds the line for each row and the cells that it has. Also returns the place of a column that only the
+    picture has, with names for the rows.
 
     One try is enough for the cells if they are the same as the row's, and otherwise it takes two. Most tries have to agree,
     apart from those that can't be cut into cells, such as one that leaves out a cell.
@@ -140,12 +143,12 @@ def match(rows: list[list[str]], lines: list[Line]) -> tuple[list[tuple[Line | N
             found.append(list(cells) if count > votes.total() / 2 and (count > 1 or list(cells) == row) else None)
         return found
 
-    found, columns = cut(None), len(rows[0])
+    found, names = cut(None), None
     if found.count(None) > len(rows) / 2:  # perhaps the picture has a column of names, which the table leaves out
-        named = min(map(cut, range(columns + 1)), key=lambda cells: cells.count(None))
+        place, named = min(enumerate(map(cut, range(len(rows[0]) + 1))), key=lambda way: way[1].count(None))
         if named.count(None) < found.count(None):
-            found, columns = named, columns + 1
-    return [(None if place is None else lines[place], cells) for place, cells in zip(places, found)], columns
+            found, names = named, place
+    return [(None if place is None else lines[place], cells) for place, cells in zip(places, found)], names
 
 
 def aligned(rows: list[str], lines: list[str]) -> list[int | None]:

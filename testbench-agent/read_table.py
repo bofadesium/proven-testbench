@@ -7,10 +7,11 @@ from pathlib import Path
 
 from openai import OpenAIError
 
+from cell_check import EXPRESSION, check_cells
 from row_check import check_rows, plain, read_lines
 from rules import RuleError, read_ports
 from table import Doubt, MissingMeanings, Table, merge
-from token_factory import Nemotron, picture
+from token_factory import Nemotron, json_in, picture
 
 PROMPT = """The picture shows the function table of a digital circuit. Copy the table for this SystemVerilog module.
 
@@ -32,11 +33,7 @@ Reply with one ```json block, such as
 - "rows" lists the rows from top to bottom, with the text of every cell as it is in the picture. Write a bar above
   something as ~ in front of it, with parentheses around more than one letter: ~A, ~(A B), A ~B. Go through each row
   cell by cell. Take everything from the picture, also where it differs from similar parts that you know.
-- "meanings" says once what each different text in "rows" means, also for simple ones such as "A": x for don't care, or
-  else a SystemVerilog expression over the module's inputs, with the module's own names. It may use numbers, bit
-  selects such as a[3:1], {{a, b}}, $signed(a), and the operators ! ~ - + & ^ | << >> == != < <= > >= && ||. Nothing
-  else is allowed, such as ?: or functions. Ports are unsigned, so write $signed(a) wherever a is a two's complement
-  number that may be negative and the sign matters, as in $signed(a) + $signed(b) > 7, which adds without losing a carry.
+- "meanings" says once what each different text in "rows" means, also for simple ones such as "A": """ + EXPRESSION + """
 - Where the same text means something else in different rows, write those cells as {{text: meaning}} instead, such as
   {{"1 if too large": "a + b > 9"}} in one row and {{"1 if too large": "a - b > 9"}} in another.
 - An expression in an output's column has to give the exact value of that output.
@@ -115,6 +112,7 @@ def read_table(model: Nemotron, circuit: Path, image: Path, copies: int = 5) -> 
         raise answers[0]
     table, doubts, used = merge(tables)
     table, doubts, unread = check_rows(model, table, doubts, used, lines.result())
+    table, doubts, unread = check_cells(model, header_of(circuit.read_text()), image, table, doubts, used, unread, lines.result())
     table, doubts = work_out(model, circuit, image, table, doubts)
     if problem := table.problem():
         raise RuleError(f"the copies differ too much: {problem}")
@@ -142,7 +140,8 @@ def work_out(model: Nemotron, circuit: Path, image: Path, table: Table, doubts: 
     def settle(doubt: Doubt) -> Doubt:
         text, place = plain(table.rows[doubt.row][doubt.column].text), table.places[doubt.column]
         meanings = [meaning for other, meaning, _ in doubt.votes if plain(other) == text]
-        if len(meanings) < 2 or not place or place[0] not in table.outputs:
+        meanings += [meaning for meaning, _ in doubt.asked]
+        if len(meanings) < 2 or not place or place[0] not in table.outputs or doubt.sure:
             return doubt
         examples = table.examples(doubt.row, doubt.column, meanings)
         answers = [ask(doubt, values) for values, _ in examples]
@@ -156,14 +155,3 @@ def work_out(model: Nemotron, circuit: Path, image: Path, table: Table, doubts: 
                for doubt in settled if doubt.fits}
     changed = table.changed(changes)
     return (changed, settled) if changes and not changed.problem() else (table, doubts)
-
-
-def json_in(text: str) -> dict:
-    blocks = re.findall(r"```(?:json)?\s*\n(.*?)```", text, re.S)
-    try:
-        data = json.loads(blocks[-1] if blocks else text)
-    except json.JSONDecodeError as error:
-        raise RuleError(f"the answer is not JSON: {error}") from error
-    if not isinstance(data, dict):
-        raise RuleError("the answer is not a JSON object")
-    return data
