@@ -25,9 +25,9 @@ class Reply:
     finished: bool  # False if the reply was cut off
 
 
-def picture(path: Path) -> dict:
+def picture(image: Path | Image.Image) -> dict:
     """An image as a part of a message. Small ones are enlarged, so that thin marks such as a bar stay visible."""
-    image = Image.open(path).convert("RGB")
+    image = (image if isinstance(image, Image.Image) else Image.open(image)).convert("RGB")
     scale = PICTURE_WIDTH / image.width
     if scale > 1:
         image = image.resize((PICTURE_WIDTH, round(image.height * scale)), Image.Resampling.LANCZOS)

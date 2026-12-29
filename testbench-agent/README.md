@@ -5,9 +5,10 @@ to pass a proof checker or a simulator before the agent believes it.
 
 **A circuit without memory**, such as a decoder or an ALU. The contract is the function table in its datasheet.
 
-1. NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory, copies the table from a picture. It makes five copies, and the
-   agent takes the most common reading of every cell.
-2. You compare the copy with the picture and approve it.
+1. NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory, copies the table from a picture. It makes five copies of the whole
+   table, and also reads each row by itself. The agent takes the most common reading of every cell, but what a row says by
+   itself counts more.
+2. You compare the table with the picture and approve it. The agent marks each cell that wasn't always read in the same way.
 3. Nemotron writes a model of the circuit in AnTT, the proof language of Anthropic's
    [Rattle](https://github.com/anthropics/rattle). AnTT accepts the model only with a proof that it meets the contract for
    every input. A refusal goes back to Nemotron.
@@ -121,8 +122,9 @@ parameters. Afterwards `out/NAME` has the contract, a testbench, what was proven
 python3 agent.py CIRCUIT.sv --table TABLE.png
 ```
 
-It shows the table that it read and asks for your approval. If a cell is wrong, say no, correct `out/NAME/contract.json`,
-and pass that file with `--contract`.
+It shows the table that it read and asks for your approval. A question mark follows a cell that wasn't always read in the same
+way, and the number of a row that couldn't be compared with the picture. The lines below the table say what was read there. If a
+cell is wrong, say no, correct `out/NAME/contract.json`, and pass that file with `--contract`.
 
 The circuit can have at most 20 input bits. Comments beside the ports help Nemotron match them with the picture. It never
 sees the rest of the circuit.
@@ -158,12 +160,14 @@ and runs only the random test.
 
 ## Results
 
-Measured on 2026-12-26 with `nvidia/Nemotron-3.5-Super-VL`:
+Measured on 2026-12-26 with `nvidia/Nemotron-3.5-Super-VL`, and the copying on 2026-12-28:
 
 | Step | Result |
 |---|---|
-| Copying a table | Right for all six simple circuits after the vote. 31 of 33 single copies had no mistake |
-| Copying the LS181 table, with 48 functions | Wrong in all 5 copies: small bars over letters are misread. Its contract here was corrected by hand |
+| Copying a table | Right in 18 of 18 runs, over six simple circuits and 12 changed versions of their tables |
+| Copying TI's table of the SN74HC138 from a screenshot | All 154 cells right in 4 of 4 runs |
+| Copying the same table with 8 changed cells | Right in 4 of 4 runs |
+| Copying the LS181 table, with 48 functions | Wrong in 2 of 2 runs: small bars over letters are misread. Each of the 8 or 9 wrong cells had a question mark, or its row did. The contract here was corrected by hand |
 | Writing a model that AnTT proves | 24 of 24 runs over eight circuits, 22 of them on the first try |
 | Finding bugs with the proven keys | 49 of 49 over seven circuits, and no false alarm |
 | Random test of the queue with ten planted bugs | Finds nine. Its shortest failing sequences have 1 to 18 clock edges |
@@ -172,10 +176,32 @@ Measured on 2026-12-26 with `nvidia/Nemotron-3.5-Super-VL`:
 | Random test of the calculator's memory with its own bug and seven planted ones | Finds all eight. Its shortest failing sequences have 1 to 31 steps |
 | Proving the corrected memory | 5 of 5 runs, for 1 to 3 cents each |
 
-`compare.py` makes the last six measurements. For the circuits with a table, it also asks Nemotron for ordinary answer keys
-as a baseline: Python programs written straight from the same picture. 29 of 30 such keys for the simple circuits were
-right. For the LS181 four of five were wrong and would have reported a correct circuit as broken, and the fifth program
-crashed.
+`compare_reading.py --exchanges 2` measures the copying of the tables in `designs/`, and `compare.py` makes the last six
+measurements. For the circuits with a table, it also asks Nemotron for ordinary answer keys as a baseline: Python programs
+written straight from the same picture. 29 of 30 such keys for the simple circuits were right. For the LS181 four of five were
+wrong and would have reported a correct circuit as broken, and the fifth program crashed.
+
+### Why it reads each row by itself
+
+When Nemotron sees a whole table, it may write down what it expects instead of what is there. To measure that, we changed 8
+cells in a screenshot of the function table in TI's
+[SN74HC138 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc138.pdf). The screenshot isn't in this repository.
+
+- Of 35 copies of the whole changed table, 5 were right. 12 had the real chip's table in all 8 cells.
+- The vote of five copies was wrong in 5 of 5 runs. In two of them it was the real chip's table, so a correct decoder would pass
+  on a page that it doesn't match.
+- A row by itself doesn't show what to expect. Since the agent reads the rows as well, the table was right in 4 of 4 runs, and
+  the decoder failed as it should.
+
+It isn't only the chip's name that does this. In our own drawing of this table, without the name and with the same cells
+changed, 3 of 8 copies had old values too. In the 12 other changed drawings, it was 2 of 60 copies.
+
+### Why it works out examples
+
+Nemotron is better at an example than at a formula. The subtraction of the LS381 depends on a carry, and about half of the
+copies had a wrong formula for it. But when it was asked for the result with certain numbers, it was right 24 of 24 times. So
+where the copies understand the same text in different ways, the agent asks for the output on inputs that tell the formulas
+apart, and takes the formula that fits.
 
 ## What the proof covers
 
@@ -194,13 +220,13 @@ crashed.
 | File | What it does |
 |---|---|
 | `agent.py` | The command line, and the steps above |
-| `read_table.py`, `table.py` | Copying a table, comparing copies, and turning a table into rules |
+| `read_table.py`, `row_check.py`, `table.py` | Copying a table, comparing the copies and the single rows, and turning a table into rules |
 | `rules.py` | The contract's rules: SystemVerilog expressions, and checks that they cover every input and never disagree |
 | `clauses.py`, `antt.py`, `write_model.py` | The rules in AnTT, running the proof checker, and asking Nemotron for a model |
 | `simulate.py` | The testbench for a circuit without memory, and running Verilator |
 | `clocked.py`, `sequences.py` | The contract of a circuit with memory, and testing it on sequences of inputs |
 | `netlist.py`, `invariant.py`, `facts.py` | Translating a circuit with memory to AnTT, asking Nemotron for facts, and trying each fact on a simulated run |
-| `plain_key.py`, `bugs.py`, `compare.py` | The baseline, the planted bugs, and the measurements |
+| `plain_key.py`, `bugs.py`, `compare.py`, `compare_reading.py` | The baseline, the planted bugs, and the measurements |
 | `designs/` | The circuits with their contracts, proven models or facts, and bugs |
 | `board/de2_115/`, `designs/lab9ALU/board/` | The decoder and the ALU on a DE2-115 board, each beside its answer key |
 
