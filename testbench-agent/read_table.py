@@ -9,7 +9,7 @@ from openai import OpenAIError
 
 from cell_check import EXPRESSION, check_cells
 from row_check import check_rows, plain, read_lines
-from rules import RuleError, read_ports
+from rules import RuleError, read_ports, uncommented
 from table import Doubt, MissingMeanings, Table, merge
 from token_factory import Nemotron, json_in, picture
 
@@ -58,7 +58,8 @@ class Reading:
 
 def header_of(source: str) -> str:
     """The module's ports with their comments, without its body."""
-    return re.search(r"\bmodule\b.*?\);", source, re.S)[0]
+    found = re.search(r"\bmodule\b.*?\)\s*;", uncommented(source), re.S)
+    return source[found.start():found.end()]
 
 
 def read_once(model: Nemotron, circuit: Path, image: Path, attempts: int = 4, effort: str = "medium") -> Table:

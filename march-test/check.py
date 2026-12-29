@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import simulate
-from march import KINDS, KNOWN, NEMOTRON, SETS, STARTS, March, parse
+from march import KINDS, KNOWN, MOST_STEPS, NEMOTRON, SETS, STARTS, March, parse
 from prover import Verdict, check_proof, judge
 
 HERE = Path(__file__).resolve().parent
@@ -43,14 +43,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("test", nargs="?", help="a march test, instead of the ones that are here")
     chosen = parser.parse_args()
+    try:
+        tests = {name: parse(text) for name, text in ({"yours": chosen.test} if chosen.test else KNOWN | NEMOTRON).items()}
+    except ValueError as error:
+        parser.error(f'{error}. Write it as in "up(w0) up(r0,w1) down(r1,w0)"')
+    if any(test.steps > MOST_STEPS for test in tests.values()):
+        parser.error(f"the test has more than {MOST_STEPS} steps, and the circuit has no room for them")
     print(f"AnTT accepts the general proof: {check_proof()} definitions and proofs, for a memory of any size\n")
 
-    tests = {"yours": parse(chosen.test)} if chosen.test else {name: parse(text) for name, text in (KNOWN | NEMOTRON).items()}
     for name, test in tests.items():
         print(f"{name}: {test}")
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         verdicts = dict(zip(tests, pool.map(judge, tests.values())))
     print(f"\nWhat AnTT has proven. In brackets: the steps for each address.\n{table(tests, verdicts)}\n")
+
+    if unfair := [name for name in tests if not verdicts[name].fair]:
+        raise SystemExit(f"A memory without a fault fails this test: {', '.join(unfair)}. A read expects a bit that the test "
+                         "hasn't written there, so the outcome also depends on the bits at power-up, and it isn't simulated.")
 
     with tempfile.TemporaryDirectory() as small, tempfile.TemporaryDirectory() as large, ThreadPoolExecutor(os.cpu_count()) as pool:
         programs = [(simulate.build(4, Path(small)), 0), (simulate.build(12, Path(large)), 3)]

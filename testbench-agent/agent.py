@@ -18,13 +18,15 @@ import json
 import re
 from pathlib import Path
 
+from openai import OpenAIError
+
 import antt
 import sequences
 from clocked import ClockedContract
 from invariant import Induction, facts_in, find_facts
-from netlist import Circuit, NetlistError
+from netlist import Circuit, NetlistError, memory_in
 from read_table import Reading, read_table
-from rules import Contract, RuleError, read_ports
+from rules import Contract, RuleError, check_size, read_ports, uncommented
 from simulate import set_at_once, simulate, testbench
 from table import Table
 from token_factory import MODEL, Nemotron
@@ -36,7 +38,12 @@ HERE = Path(__file__).resolve().parent
 def load_contract(path: Path, source: str) -> Contract | ClockedContract:
     """Reads a contract that a person has approved: a copied table, a list of rules, or rules about a circuit with memory."""
     name, inputs, outputs = read_ports(source)
-    data = json.loads(path.read_text())
+    try:
+        data = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise RuleError(f"{path} is not JSON: {error}") from error
+    if not isinstance(data, dict) or not data.keys() & {"rules", "columns"}:
+        raise RuleError(f'{path} has neither "rules" nor the "columns" of a table')
     if "clock" in data:
         return ClockedContract(source, data)
     contract = (Contract(name, inputs, outputs, data["rules"]) if "rules" in data
@@ -77,7 +84,12 @@ def approve(reading: Reading, asked: int, out: Path, yes: bool) -> Contract | No
     text = describe(reading, asked)
     (out / "contract.md").write_text(text + "\n")
     print(text)
-    if not yes and input("\nIs this the table in the picture? [yes/no] ").strip().lower() not in ("y", "yes"):
+    try:
+        approved = yes or input("\nIs this the table in the picture? [yes/no] ").strip().lower() in ("y", "yes")
+    except EOFError:  # there is nobody to ask, as in a script
+        approved = False
+        print()
+    if not approved:
         print(f"Correct {out / 'contract.json'}, and run this again with --contract {out / 'contract.json'}")
         return None
     return reading.table.contract()
@@ -105,7 +117,15 @@ def proven_key(contract: Contract, saved: Path | None, attempts: int, out: Path)
 
 def renamed(path: Path, name: str) -> str:
     """The circuit in a file. Every version of it gets the name that the testbench uses."""
-    return re.sub(r"\bmodule\s+\w+", f"module {name}", path.read_text(), count=1)
+    source = path.read_text()
+    code = uncommented(source)
+    own = re.search(r"\bmodule\s+(\w+)", code)
+    if not own or re.search(rf"\bmodule\s+{name}\b", code):
+        return source
+    label = re.search(rf"\bendmodule\s*:\s*({own[1]})\b", code)
+    for found in filter(None, (label, own)):  # from the back, so that the places stay right
+        source = source[:found.start(1)] + name + source[found.end(1):]
+    return source
 
 
 def test_and_prove(contract: ClockedContract, path: Path, facts: Path | None, attempts: int, out: Path) -> None:
@@ -186,10 +206,14 @@ def main() -> None:
     name, inputs, outputs = read_ports(text)
     out = HERE / "out" / name
     out.mkdir(parents=True, exist_ok=True)
+    for circuit in args.others:
+        circuit.open().close()  # a wrong path has to show before the work starts
     try:
         if args.contract:
             contract = load_contract(args.contract, text)
         else:
+            check_size(name, inputs)
+            args.table.open().close()
             model = Nemotron()
             reading = read_table(model, args.circuit, args.table, args.copies)
             print(f"{MODEL} read {args.table.name} for ${model.spent:.3f}\n")
@@ -215,11 +239,18 @@ def main() -> None:
     (out / "testbench.sv").write_text(testbench(name, inputs, outputs))
     print(f"The {'unproven' if args.unproven else 'proven'} key and a testbench are in {out}")
     for circuit in [args.circuit, *args.others]:
-        print(f"{circuit.name}: {simulate(name, inputs, outputs, renamed(circuit, name), key)}")
+        source = renamed(circuit, name)
+        result, memory = simulate(name, inputs, outputs, source, key), memory_in(source, name)
+        print(f"{circuit.name}: {result}")
+        if memory and not result.unsteady:  # otherwise the result says so already
+            print(f"Warning: {circuit.name} has {memory}, and the contract is for a circuit without memory. "
+                  "In another order of inputs, its outputs may differ.")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (RuleError, RuntimeError) as error:  # the circuit can't be read or built, and the message says why
+    except (RuleError, RuntimeError, OSError) as error:  # a file or the circuit can't be read or built, and the message says why
         raise SystemExit(str(error)) from None
+    except OpenAIError as error:  # such as a wrong key, or no credits left
+        raise SystemExit(f"Token Factory gave no answer: {error}") from None

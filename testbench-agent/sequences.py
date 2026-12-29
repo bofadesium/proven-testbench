@@ -56,20 +56,30 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
     ports = contract.inputs + contract.outputs
     wires = ", ".join(f".{name}({name})" for name in (clock, reset, *(port.name for port in ports)))
     inputs, outputs = (", ".join(port.name for port in some) for some in (contract.inputs, contract.outputs))
+    taken = {clock, reset, *contract.ports, *(f"{port.name}_wanted" for port in contract.outputs)}
+
+    def own(name: str) -> str:
+        """A name for something of the testbench, which a port or a count of the circuit may have already."""
+        while name in taken:
+            name += "_"
+        return name
+
+    word, name_of_file, file, line, show, circuit = map(own, ("in", "name", "file", "line", "show", "circuit"))
     lines = [f"// Checks {contract.name} against its contract.", "module testbench;", f"    logic {clock} = 0, {reset};",
              *(f"    {declared(port)};" for port in ports),
              *(f"    {declared(port, port.name + '_wanted')};" for port in contract.outputs), "",
-             f"    {contract.name} circuit ({wires});", ""]
+             f"    {contract.name} {circuit} ({wires});", ""]
     if contract.counts:
         lines += ["    // what the contract counts and lists since the last reset", f"    int unsigned {', '.join(contract.counts)};"]
     lines += [f"    {declared(contract.ports[name])} [$];" for name in contract.lists]
-    lines += ["", f"    logic [{sum(port.bits for port in contract.inputs) - 1}:0] in;", "    string name;",
-              "    int file, line = 0;", "    bit show;", "", "    initial begin",
-              '        if (!$value$plusargs("inputs=%s", name)) $fatal(1, "there is no +inputs=FILE");',
-              '        show = $test$plusargs("show") != 0;', '        file = $fopen(name, "r");',
-              f'        while ($fscanf(file, "%b %b", {reset}, in) == 2) begin', f"            {{{inputs}}} = in;", "            #1;",
-              f'            if (show) $display("SHOW %b{" %0d" * len(inside)}", '
-              f"{', '.join([f'{{{outputs}}}', *(f'circuit.{path}' for path in inside.values())])});",
+    lines += ["", f"    logic [{max(sum(port.bits for port in contract.inputs), 1) - 1}:0] {word};", f"    string {name_of_file};",
+              f"    int {file}, {line} = 0;", f"    bit {show};", "", "    initial begin",
+              f'        if (!$value$plusargs("inputs=%s", {name_of_file})) $fatal(1, "there is no +inputs=FILE");',
+              f'        {show} = $test$plusargs("show") != 0;', f'        {file} = $fopen({name_of_file}, "r");',
+              f'        while ($fscanf({file}, "%b %b", {reset}, {word}) == 2) begin',
+              *([f"            {{{inputs}}} = {word};"] if inputs else []), "            #1;",
+              f'            if ({show}) $display("SHOW %b{" %0d" * len(inside)}", '
+              f"{', '.join([f'{{{outputs}}}', *(f'{circuit}.{path}' for path in inside.values())])});",
               f"            if ({'' if active else '!'}{reset}) begin", *(f"                {name} = 0;" for name in contract.counts),
               *(f"                {name}.delete();" for name in contract.lists), "            end else begin"]
     for rule in contract.written:
@@ -79,8 +89,8 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
             when = f"if ({rule['when']}) " if "when" in rule else ""
             lines += [f"                {when}begin", f"                    {name}_wanted = {value};"]
             if items:  # otherwise the list has no such word, and any output is wrong
-                lines.append(f'                    if (!({inside_list})) $display("WRONG %0d {name} none", line); else')
-            lines += [f'                    if ({name} !== {name}_wanted) $display("WRONG %0d {name} %b", line, {name}_wanted);',
+                lines.append(f'                    if (!({inside_list})) $display("WRONG %0d {name} none", {line}); else')
+            lines += [f'                    if ({name} !== {name}_wanted) $display("WRONG %0d {name} %b", {line}, {name}_wanted);',
                       "                end"]
     for name, (_, when) in contract.counts.items():
         takes = [f"{one}.push_back({word}); " for one, (count, word) in contract.lists.items() if count == name]
@@ -91,7 +101,7 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
         over = " ".join(f"{name} = {value};" for name, value in ((reset, 1 - active), *((name, 0) for name in contract.pulses)))
         lines += [f"            #1 {over}", f"            repeat ({contract.clocks - 1}) begin",
                   *(f"                {text}" for text in edge), "            end"]
-    lines += ["            line++;", "        end", '        $display("DONE %0d", line);', "        $finish;", "    end", "endmodule"]
+    lines += [f"            {line}++;", "        end", f'        $display("DONE %0d", {line});', "        $finish;", "    end", "endmodule"]
     return "\n".join(lines) + "\n"
 
 
@@ -116,7 +126,7 @@ class Tester:
     def lines(self, steps: list[Step]) -> list[str]:
         """A sequence as the testbench reads it: a reset first, and then a line for each step."""
         active = self.contract.reset[1]
-        return [f"{level} " + "".join(f"{value:0{port.bits}b}" for port, value in zip(self.contract.inputs, step))
+        return [f"{level} " + ("".join(f"{value:0{port.bits}b}" for port, value in zip(self.contract.inputs, step)) or "0")
                 for level, step in [(active, steps[0]), *((1 - active, step) for step in steps)]]
 
     def run(self, sequences: list[list[Step]], *options: str) -> tuple[list[int | None], list[str]]:

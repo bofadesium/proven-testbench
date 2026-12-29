@@ -12,13 +12,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "testbench-agent"))
-from march import SETS, STARTS, Fault, March, parse  # noqa: E402
+from march import MOST_STEPS, SETS, STARTS, Fault, March, parse  # noqa: E402
 from prover import Verdict, judge, trace  # noqa: E402
 from token_factory import MODEL, Nemotron  # noqa: E402
 
 TRIES = 15    # answers in a run until it gives up
 SHORTER = 6   # answers after the first proven test, to find a shorter one
-MOST_STEPS = 32  # the circuit has room for this many
 
 TASK = """Design a march test for a memory whose cells hold one bit each.
 

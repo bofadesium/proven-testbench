@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from rules import Contract, Port
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
 SECONDS = 120  # for one check
+PART = 2 ** 15  # the entries of an answer key that AnTT prints at a time. It can't print a much longer list
 LIBRARY = {  # the names that a contract or a model may need, and where they come from
     "Prim.Native.Nat": "bit_and bit_or bit_xor max min shift_left shift_right suc zero ℕ ◌%◌ ◌*◌ ◌+◌ ◌-◌ ◌/◌ ◌<◌ ◌^◌ ◌≤◌",
     "native.Bits": "bit_and-le_left bit_or-lt-two-pow bit_xor-lt-two-pow",
@@ -131,9 +133,10 @@ entries : ℕ → ℕ → List ℕ
 entries zero index = []
 entries (suc more) index = word (model {' '.join(arguments)}) ∷ entries more (suc index)
 
-key : List ℕ
-key = entries {2 ** contract.input_bits()} 0
 """
+    size = min(2 ** contract.input_bits(), PART)
+    text += "\n".join(f"key-{part} : List ℕ\nkey-{part} = entries {size} {part * size}\n"
+                      for part in range(2 ** contract.input_bits() // size))
     return imports(text) + text
 
 
@@ -163,7 +166,12 @@ def prove(contract: Contract, model: str) -> Verdict:
 
 def answer_key(contract: Contract) -> list[int]:
     """Has AnTT work out the proven model for every input."""
-    done = run(BUILD / contract.name, "nf", "--whole", "src/Check.antt", "key")
-    if done.returncode:
-        raise RuntimeError(f"AnTT didn't work out the key:\n{done.stderr}")
-    return [int(number) for number in re.findall(r"\d+", done.stdout)]
+    def entries(part: int) -> list[int]:
+        done = run(BUILD / contract.name, "nf", "--whole", "src/Check.antt", f"key-{part}")
+        if done.returncode:
+            raise RuntimeError(f"AnTT didn't work out the key:\n{done.stderr}")
+        return [int(number) for number in re.findall(r"\d+", done.stdout)]
+
+    with ThreadPoolExecutor(4) as pool:
+        parts = pool.map(entries, range(max(2 ** contract.input_bits() // PART, 1)))
+        return [entry for part in parts for entry in part]

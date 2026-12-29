@@ -19,14 +19,14 @@ import write_model
 from openai import OpenAIError
 from PIL import Image, ImageDraw
 
-from agent import describe, load_contract
+from agent import describe, load_contract, renamed
 from bugs import Bug, versions_of
 from clocked import ClockedContract
 from compare import score
 from compare_reading import approved, exchanged
 from draw_tables import TABLES
 from facts import State, false_in
-from netlist import Circuit, NetlistError
+from netlist import Circuit, NetlistError, memory_in
 from row_check import Line, check_rows, lines_of, plain
 from rules import Contract, Port, RuleError, evaluate, parse, read_ports
 from sequences import Tester, history, table
@@ -121,6 +121,15 @@ class Rules(unittest.TestCase):
             with self.assertRaises(RuleError):
                 add_rules(rule)
 
+    def test_refuses_numbers_that_do_not_exist(self):
+        for number in ("4'b12", "4'd1A", "0'd1"):
+            with self.assertRaises(RuleError):
+                add_rules(("1", number))
+
+    def test_refuses_too_many_inputs(self):
+        with self.assertRaisesRegex(RuleError, "64 input bits"):
+            Contract("wide", [Port("a", 32), Port("b", 32)], [Port("y", 1)], [{"when": "1", "then": {"y": "a == b"}}])
+
     def test_refuses_an_inverted_carry(self):
         with self.assertRaises(RuleError):
             add_rules(("1", "b - a - ~c"))
@@ -171,12 +180,48 @@ class Ports(unittest.TestCase):
             read_ports("module m #(parameter N = 4) (input logic [3:0] a); endmodule")
 
 
+COMMENTED = """/* The module gate (input a);
+   is described below. */
+// This module replaces an older one.
+module chip (
+    input  logic a,  // the input (active low);
+    output logic y
+);
+    assign y = !a;
+endmodule : chip
+"""
+
+
+class Comments(unittest.TestCase):
+    def test_ports_and_header(self):
+        self.assertEqual(read_ports(COMMENTED), ("chip", [Port("a", 1)], [Port("y", 1)]))
+        header = read_table.header_of(COMMENTED)
+        self.assertTrue(header.startswith("module chip (") and header.endswith("output logic y\n);"), header)
+
+    def test_another_version_gets_the_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "chip.sv"
+            path.write_text(COMMENTED)
+            self.assertEqual(renamed(path, "gate"), COMMENTED.replace("module chip", "module gate").replace(": chip", ": gate"))
+            self.assertEqual(renamed(path, "chip"), COMMENTED)
+
+
 class Tables(unittest.TestCase):
     def test_becomes_rules(self):
         contract = Table.from_json(*GATE, TABLE).contract()
         self.assertIsNone(contract.problem())
         self.assertEqual(contract.expected(), KEY)
         self.assertEqual(contract.rules[1].text, "when en_n == 0 && sel == 2'b00: y = 4'b1110")
+
+    def test_a_condition_with_or_stays_together(self):
+        """A row with "a < 1 or a > 2" and B = H applies only if b is high."""
+        a, b, y = Port("a", 2), Port("b", 1), Port("y", 1)
+        table = Table.from_json("either", [a, b], [y], {
+            "columns": [{"heading": "A", "signal": None}, {"heading": "B", "signal": "b"}, {"heading": "Y", "signal": "y"}],
+            "rows": [["outer", "L", "L"], ["outer", "H", "H"], ["inner", "X", "H"]],
+            "meanings": {"outer": "a < 1 || a > 2", "inner": "a > 0 && a < 3", "L": "0", "H": "1", "X": "x"}})
+        self.assertIsNone(table.contract().problem())
+        self.assertEqual(table.contract().expected(), [0, 1, 1, 1, 1, 1, 0, 1])
 
     def test_a_mode_can_choose_between_columns(self):
         data = {"columns": [{"heading": "S", "signal": "sel"},
@@ -525,6 +570,11 @@ model a b = ((a + b) % 16, over a b)"""
         self.assertTrue(write_model.check(self.ADDER, self.RIGHT).proven)
         self.assertEqual(antt.answer_key(self.ADDER), self.ADDER.expected())
 
+    def test_a_long_key_comes_in_parts(self):
+        contract = Contract("sum", [Port("a", 8), Port("b", 8)], [Port("y", 9)], [{"when": "1", "then": {"y": "a + b"}}])
+        self.assertTrue(write_model.check(contract, "model : ℕ → ℕ → ℕ\nmodel a b = a + b").proven)
+        self.assertEqual(antt.answer_key(contract), contract.expected())
+
     def test_the_saved_models_are_proven(self):
         for saved in sorted(DESIGNS.glob("*/model.antt")):
             circuit = saved.with_name(f"{saved.parent.name}.sv")
@@ -643,6 +693,24 @@ class Sequences(unittest.TestCase):
             result = tester.test(sequences=300)
         self.assertEqual(len(result.failure.steps), 10)  # nine writes, of which the last one is too much, and a look
         self.assertTrue(table(contract, result.failure).endswith("At edge 10, rd_data has to be 1."))
+
+    def test_ports_may_have_the_names_of_the_testbench(self):
+        source = """module toggle (input logic clk, input logic rst, input logic in, output logic line);
+            always_ff @(posedge clk) if (rst) line <= 0; else if (in) line <= !line; endmodule"""
+        contract = ClockedContract(source, {"clock": "clk", "reset": "rst", "counts": {"show": "in"}, "rules": [
+            {"then": {"line": "show"}}]})
+        with Tester(contract, source) as tester:
+            self.assertIsNone(tester.test(sequences=20).failure)
+
+    def test_a_circuit_without_other_inputs(self):
+        source = """module count (input logic clk, input logic rst, output logic [3:0] q);
+            always_ff @(posedge clk) if (rst) q <= 0; else q <= q + 1; endmodule"""
+        contract = ClockedContract(source, {"clock": "clk", "reset": "rst", "counts": {"n": "1"}, "rules": [{"then": {"q": "n"}}]})
+        with Tester(contract, source) as tester:
+            self.assertIsNone(tester.test(sequences=20).failure)
+        with Tester(contract, source.replace("q + 1", "q + (q == 9 ? 2 : 1)")) as tester:
+            failure = tester.test(sequences=20).failure
+        self.assertEqual((len(failure.steps), failure.wrong), (11, {"q": 10}))
 
     def test_a_correct_circuit_passes(self):
         contract, source = queue()
@@ -800,6 +868,27 @@ class Simulation(unittest.TestCase):
     def test_refuses_an_incomplete_key(self):
         with self.assertRaises(ValueError):
             simulate(*GATE, MODULE, KEY[:-1])
+
+    def test_a_latch_fails(self):
+        """In order, the old value that this circuit holds is always the right one."""
+        source = "module hold (input logic s, input logic a, output logic y); always_latch if (!s) y = a; endmodule"
+        result = simulate(*read_ports(source), source, [0, 1, 1, 1])
+        self.assertTrue(result.failures and result.unsteady)
+        self.assertIn("has memory", str(result))
+
+    def test_finds_memory_without_a_test(self):
+        ports = "module one (input logic s, input logic a, output logic y);"
+        for body, memory in (("always_latch if (s) y = a;", "a latch"), ("always_comb if (s) y = a;", "a latch for y"),
+                             ("always_ff @(posedge s) y <= a;", "a register"), ("assign y = s && a;", ""),
+                             ("always_comb case (s) 0: y = a; 1: y = !a; endcase", "")):
+            self.assertEqual(memory_in(f"{ports} {body} endmodule", "one"), memory)
+
+    def test_an_undefined_output_fails_whatever_the_key_says(self):
+        ports = "module free (input logic a, output logic y);"
+        for body in ("always_comb if (a) y = 1'bx; else y = 0;", "logic free; assign y = a && free;"):
+            for wanted in (0, 1):
+                source = f"{ports} {body} endmodule"
+                self.assertEqual(simulate(*read_ports(source), source, [0, wanted]).failures, 1)
 
     def test_an_undriven_output_fails(self):
         self.assertEqual(simulate(*GATE, MODULE.replace("y = 4'b1111;", "y = 4'bz111;"), KEY).failures > 0, True)

@@ -1,5 +1,6 @@
 """python3 -m unittest: needs AnTT and Verilator, and calls no model."""
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,6 +33,13 @@ class Tests(unittest.TestCase):
 
     def test_unfair(self):
         self.assertFalse(judge(parse("up(r0)")).fair)
+
+    def test_says_what_is_wrong_with_a_test(self):
+        for text, reason in (("hello", "not a march test"), ("up(" + "w0," * 32 + "w0)", "more than 32 steps"),
+                             ("up(r0,w1)", "A memory without a fault fails this test")):
+            done = subprocess.run([sys.executable, simulate.RTL.parent / "check.py", text], capture_output=True, text=True)
+            self.assertIn(reason, done.stderr)
+            self.assertNotIn("Traceback", done.stderr)
 
     def test_a_false_claim_is_refused(self):
         everything = self.verdict.noticed | {"no_change_to-0": [True] * 8}

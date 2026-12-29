@@ -176,7 +176,7 @@ class Table:
         return e[1] if e[0] == "number" else None
 
     def _when(self, number: int, row: list[Cell], mode: str | None) -> str:
-        conditions, levels = [f"({mode})" if mode and "||" in mode else mode] if mode else [], {}
+        conditions, levels = [mode] if mode else [], {}
         for cell, column, place in zip(row, self.columns, self.places):
             if cell.meaning == DONT_CARE or place and place[0] in self.outputs:
                 continue
@@ -197,7 +197,7 @@ class Table:
                 whole = high - low + 1 == port.bits
                 name = port.name if whole else f"{port.name}[{high}]" if high == low else f"{port.name}[{high}:{low}]"
                 conditions.append(f"{name} == {value}" if len(value) == 1 else f"{name} == {len(value)}'b{value}")
-        return " && ".join(conditions) or "1"
+        return " && ".join(f"({one})" if "||" in one else one for one in conditions) or "1"
 
     def _then(self, number: int, row: list[Cell], mode: str | None, port: Port) -> str:
         parts = sorted(((place[1], place[2], cell.meaning, column) for cell, column, place
