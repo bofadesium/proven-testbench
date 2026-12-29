@@ -1,0 +1,10 @@
+model : ℕ → ℕ → ℕ → Bool
+model funct3 a b =
+    if eqb funct3 0 then eqb a b
+    else if eqb funct3 1 then not (eqb a b)
+    else if eqb funct3 2 then false
+    else if eqb funct3 3 then false
+    else if eqb funct3 4 then ltb (a + 32 * (bit (leb 16 b))) (32 * (bit (leb 16 a)) + b)
+    else if eqb funct3 5 then leb (32 * (bit (leb 16 a)) + b) (a + 32 * (bit (leb 16 b)))
+    else if eqb funct3 6 then ltb a b
+    else leb b a

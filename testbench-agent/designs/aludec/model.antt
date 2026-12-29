@@ -1,0 +1,13 @@
+model : ℕ → ℕ → (ℕ × Bool)
+model aluop funct =
+  if eqb aluop 0 then (2, false)
+  else if eqb aluop 1 then (6, false)
+  else if eqb aluop 3 then (1, false)
+  else if eqb aluop 2 then
+   if eqb funct 32 then (2, false)
+   else if eqb funct 34 then (6, false)
+   else if eqb funct 36 then (0, false)
+   else if eqb funct 37 then (1, false)
+   else if eqb funct 42 then (7, false)
+   else (0, true)
+  else (0, false)

@@ -1,0 +1,5 @@
+parity : ℕ → ℕ
+parity d = bit_xor (bit_xor (bit_xor (bit_xor (bit_xor (bit_xor (bit_xor (bit_xor (d % 2) (d / 2 % 2)) (d / 4 % 2)) (d / 8 % 2)) (d / 16 % 2)) (d / 32 % 2)) (d / 64 % 2)) (d / 128 % 2)) (d / 256 % 2)
+
+model : ℕ → (Bool × Bool)
+model d = if eqb (parity d) 0 then (true, false) else (false, true)

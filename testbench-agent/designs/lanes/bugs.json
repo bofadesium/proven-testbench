@@ -1,0 +1,9 @@
+[
+  {"name": "The bytes are numbered from the other end", "edits": [["4'b0001 << addr", "4'b1000 >> addr"]]},
+  {"name": "Halves are swapped", "edits": [["4'b1100 : 4'b0011", "4'b0011 : 4'b1100"]]},
+  {"name": "A half at an odd address is written without a fault", "edits": [["if (addr[0]) fault = 1'b1; else ", ""]]},
+  {"name": "A word at address 2 isn't reported", "edits": [["addr != 2'b00", "addr[0]"]]},
+  {"name": "Size 3 is taken as a word", "edits": [["2'b11: fault = 1'b1", "2'b11: be = 4'b1111"]]},
+  {"name": "Faults are also reported without a write", "edits": [["if (we)\n", "if (!we) fault = size == 2'b11; else\n"]]},
+  {"name": "A fault still writes the word", "edits": [["if (addr != 2'b00) fault = 1'b1; else be = 4'b1111;", "begin be = 4'b1111; fault = addr != 2'b00; end"]]}
+]

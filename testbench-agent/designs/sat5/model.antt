@@ -1,0 +1,21 @@
+sign : ℕ → Bool
+sign x = not (ltb x 16)
+
+model : Bool → Bool → ℕ → ℕ → (ℕ × Bool)
+model sgn sub a b =
+  if not sgn then
+    if not sub then
+      if ltb 31 (a + b) then (31, true)
+      else (((a + b) % 32), false)
+    else
+      if ltb a b then (0, true)
+      else (((a + (32 - b)) % 32), false)
+  else
+    if not sub then
+      if (not (sign a)) && (not (sign b)) && ltb 15 (a + b) then (15, true)
+      else if (sign a) && (sign b) && ltb (a + b) 48 then (16, true)
+      else (((a + b) % 32), false)
+    else
+      if (not (sign a)) && (sign b) && ltb 15 (a + (32 - b)) then (15, true)
+      else if (sign a) && (not (sign b)) && ltb a (b + 16) then (16, true)
+      else (((a + (32 - b)) % 32), false)
