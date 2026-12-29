@@ -195,7 +195,7 @@ A test is only usable if it passes the correct circuit. Measured on 2026-12-29 o
 | Usable tests, parity generator | 0 of 3 | **10 of 10** | **10 of 10** |
 | Usable tests, LS181 | 0 of 3 | 0 of 10 | 0 of 10 |
 | Bugs that the usable tests miss | none | none | 90 of 2,701 |
-| Right keys for a changed table, on the same 28 pictures | **28 of 28** | 19 of 28 | not measured |
+| Right keys for a changed table, on the same 28 pictures (14 circuits) | **28 of 28** | 19 of 28 | not measured |
 | Cost of a test | $0.042 | $0.003 | $0.004 |
 
 - **A changed table is where the agent wins.** Two pairs of rows exchange their outputs, so the page differs from the usual
