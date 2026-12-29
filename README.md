@@ -29,7 +29,8 @@ Every step marked with ★ is a direct call to **NVIDIA Nemotron 3.5 Super VL** 
    and you approve the table.
 2. ★ Nemotron writes a model of the circuit. AnTT, the proof checker of Anthropic's
    [Rattle](https://github.com/anthropics/rattle), accepts it only with a proof that it follows the approved table.
-3. Verilator compares the circuit with the proven answer key on every input.
+3. Verilator compares the circuit with the proven answer key on every input, in two different orders. So a circuit that holds an
+   old value by mistake, as with a latch, doesn't pass by luck.
 
 **Circuits with memory**, such as a queue. You write a short contract.
 
@@ -58,7 +59,7 @@ You need x86-64 Linux, or WSL2 on Windows. These steps were tested on Ubuntu 22.
 **1. Without an API key or the proof checker.** This finds the bug in the calculator's memory:
 
 ```sh
-sudo apt install python3-venv g++ make perl git
+sudo apt update && sudo apt install python3-venv g++ make perl git curl
 git clone https://github.com/bofadesium/proven-testbench
 cd proven-testbench/testbench-agent
 python3 -m venv .venv && . .venv/bin/activate
@@ -74,13 +75,14 @@ sequence that was found for the bug. The corrected version passes.
 the bug in the overflow light:
 
 ```sh
-./get_antt.sh                          # needs Rust (https://rustup.rs)
+./get_antt.sh                          # needs Rust: get it from https://rustup.rs, then run . "$HOME/.cargo/env"
 python3 agent.py designs/lab9ALU/lab9ALU.sv designs/lab9ALU/fixed.sv \
     --contract designs/lab9ALU/contract.json --model designs/lab9ALU/model.antt
 ```
 
-The first command builds AnTT, once. It took 14 to 20 minutes on 4 cores. The second one takes a few seconds. The
-[RAM tests](march-test/README.md#run-it) also run without a key from here on, in about a minute.
+The first command builds AnTT, once. It took 14 to 20 minutes on 4 cores. The second one takes less than a minute. The
+[RAM tests](march-test/README.md#run-it) also run without a key from here on, in about a minute. In a new terminal, go back to
+`testbench-agent` and run `. .venv/bin/activate` first.
 
 **3. With Nemotron.** Join the [Nebius Builder Program](https://dev.nebius.com/builders), create an API key at
 [tokenfactory.nebius.com](https://tokenfactory.nebius.com), and put `NEBIUS_API_KEY=...` in a file named `.env` in the same

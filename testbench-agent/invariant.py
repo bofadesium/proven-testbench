@@ -61,7 +61,7 @@ Reply with one ```antt block that has one fact on each line, about s and past, a
 
 If the circuit breaks its contract, no facts are enough. Then reply with one ```json block instead. It has inputs that lead
 from a reset to a wrong output, as a list of runs of equal {moment}s, and an input that isn't named there is 0:
-[{{"times": 300, "inputs": {{"{input}": 1}}}}, {{"times": 1, "inputs": {{}}}}]"""
+[{{"times": 300, "inputs": {inputs}}}, {{"times": 1, "inputs": {{}}}}]"""
 
 
 @dataclass
@@ -424,7 +424,8 @@ def prompt(induction: Induction, source: str, example: Example, known: list[str]
         known = ["AnTT has proved these facts already, so leave them out:", *known, "", ""]
     return PROMPT.format(source=source.strip(), state=induction.state(), contract=Moments(contract).module(),
                          example=example.text(), known="\n".join(known), moment=contract.moment, timing=timing,
-                         sequences=SEQUENCES, steps=STEPS, input=contract.inputs[0].name)
+                         sequences=SEQUENCES, steps=STEPS,
+                         inputs=json.dumps({contract.inputs[0].name: 1} if contract.inputs else {}))
 
 
 def find_facts(model: Nemotron, induction: Induction, source: str, tester: Tester, attempts: int = 5,

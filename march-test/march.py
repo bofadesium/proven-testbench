@@ -21,6 +21,9 @@ NEMOTRON = {
 }
 
 
+MOST_STEPS = 32  # the circuit has room for this many
+
+
 @dataclass(frozen=True)
 class March:
     sweeps: tuple[tuple[str, tuple[str, ...]], ...]  # such as (("up", ("w0",)), ("up", ("r0", "w1")))

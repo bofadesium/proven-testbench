@@ -17,6 +17,8 @@ from rules import Port
 YOSYS = ("read_verilog -sv circuit.sv; hierarchy -check -top {name}; proc; flatten; opt -keepdc -nodffe -nosdff; "
          "memory_collect; async2sync; dffunmap; pmuxtree; opt_clean; check -assert; write_json netlist.json; "
          "write_verilog -noattr netlist.v")
+FIND_MEMORY = ("read_verilog -sv circuit.sv; hierarchy -check -top {name}; proc; flatten; opt_clean; write_json netlist.json; "
+               "write_verilog -noattr netlist.v")
 COMPARE = {"$eq": "eqb {0} {1}", "$ne": "not (eqb {0} {1})", "$lt": "ltb {0} {1}", "$le": "leb {0} {1}",
            "$gt": "ltb {1} {0}", "$ge": "leb {1} {0}"}
 BITWISE = {"$and": "bit_and", "$or": "bit_or", "$xor": "bit_xor"}
@@ -28,16 +30,28 @@ class NetlistError(Exception):
     """A circuit that can't be translated, with the reason."""
 
 
-def read(source: str, name: str) -> tuple[dict, str]:
+def read(source: str, name: str, script: str = YOSYS) -> tuple[dict, str]:
     """The netlist of a circuit, as Yosys gives it in JSON and in Verilog."""
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "circuit.sv").write_text(source)
         done = subprocess.run([sys.executable, "-c", "import sys, yowasp_yosys; sys.exit(yowasp_yosys.run_yosys(sys.argv[1:]))",
-                               "-q", "-p", YOSYS.format(name=name)], cwd=folder, capture_output=True, text=True)
+                               "-q", "-p", script.format(name=name)], cwd=folder, capture_output=True, text=True)
         if done.returncode:
             errors = [line for line in (done.stdout + done.stderr).splitlines() if "ERROR" in line]
             raise NetlistError("Yosys refused the circuit: " + (errors or [done.stderr])[-1])
         return json.loads((Path(folder) / "netlist.json").read_text())["modules"][name], (Path(folder) / "netlist.v").read_text()
+
+
+def memory_in(source: str, name: str) -> str:
+    """What holds an old value in a circuit that should have no memory, or nothing. Yosys finds it without a test."""
+    try:
+        module, _ = read(source, name, FIND_MEMORY)
+    except NetlistError as error:  # it refuses an always_comb block that needs a latch
+        latch = re.search(r"Latch inferred for signal `\S*?\.\\?([^.']+)'", str(error))
+        return f"a latch for {latch[1]}" if latch else ""
+    found = {"latch" if "latch" in cell["type"] or cell["type"] == "$sr" else "register" for cell in module["cells"].values()
+             if re.match(r"\$(\w*dff\w*|\w*latch\w*|sr|ff|mem(wr)?(_v2)?)$", cell["type"])}
+    return " and ".join(f"a {kind}" for kind in sorted(found))
 
 
 class Circuit:

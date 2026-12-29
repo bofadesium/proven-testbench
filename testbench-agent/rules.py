@@ -14,6 +14,7 @@ BASES = {"b": 2, "d": 10, "h": 16}
 PRECEDENCE = {"||": 1, "&&": 2, "|": 3, "^": 4, "&": 5, "==": 6, "!=": 6, "<": 7, "<=": 7, ">": 7, ">=": 7,
               "<<": 8, ">>": 8, "+": 9, "-": 9}
 COMPARISONS = {"==", "!=", "<", "<=", ">", ">="}
+MOST_INPUT_BITS = 20  # of a circuit without memory, which is tested on every input
 
 
 class RuleError(Exception):
@@ -50,7 +51,13 @@ def parse(text: str, ports: dict[str, Port]) -> tuple:
         size, s, base, digits, decimal, name, sign = match.groups()
         if base:
             bits = int(size or 32)
-            tokens.append(("number", int(digits.replace("_", ""), BASES[base]) % 2 ** bits, bits, bool(s)))
+            try:
+                number = int(digits.replace("_", ""), BASES[base])
+            except ValueError:
+                raise RuleError(f"{match[0].strip()!r} in {text!r} has a digit that doesn't go with '{base}") from None
+            if not bits:
+                raise RuleError(f"{match[0].strip()!r} in {text!r} has no bits")
+            tokens.append(("number", number % 2 ** bits, bits, bool(s)))
         elif decimal:
             tokens.append(("number", int(decimal), 32, True))
         elif name == "$signed":
@@ -128,9 +135,14 @@ def parse(text: str, ports: dict[str, Port]) -> tuple:
     return result
 
 
+def uncommented(source: str) -> str:
+    """The source with spaces in place of its comments, so that everything else stays where it is."""
+    return re.sub(r"//[^\n]*|/\*.*?\*/", lambda comment: re.sub(r"[^\n]", " ", comment[0]), source, flags=re.S)
+
+
 def read_ports(source: str) -> tuple[str, list[Port], list[Port]]:
     """Finds a module's name, inputs and outputs. All values count as unsigned until a rule says $signed."""
-    source = re.sub(r"//.*|/\*.*?\*/", "", source)
+    source = uncommented(source)
     module = re.search(r"\bmodule\s+(\w+)\s*\((.*?)\)\s*;", source, re.S)
     if not module:
         raise RuleError("the module has parameters. Write fixed numbers instead" if re.search(r"\bmodule\s+\w+\s*#", source)
@@ -144,6 +156,14 @@ def read_ports(source: str) -> tuple[str, list[Port], list[Port]]:
             way, bits = port[1] or way, int(port[3]) + 1 if port[3] else 1
         found[way].append(Port(port[4], bits))
     return module[1], found["input"], found["output"]
+
+
+def check_size(name: str, inputs: list[Port]) -> None:
+    """Refuses a circuit that has too many inputs to try them all."""
+    bits = sum(port.bits for port in inputs)
+    if bits > MOST_INPUT_BITS:
+        raise RuleError(f"{name} has {bits} input bits, and {MOST_INPUT_BITS} is the most for a circuit without memory, "
+                        "because it is tested on every input")
 
 
 # --- Evaluating ------------------------------------------------------------------------------------------
@@ -307,6 +327,7 @@ class Contract:
     """A module's ports and its rules."""
 
     def __init__(self, name: str, inputs: list[Port], outputs: list[Port], rules: list[dict]):
+        check_size(name, inputs)
         self.name, self.inputs, self.outputs, self.rules = name, inputs, outputs, []
         self.ports = {port.name: port for port in inputs}
         for number, rule in enumerate(rules, 1):

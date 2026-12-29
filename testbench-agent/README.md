@@ -90,7 +90,7 @@ At edge 257, empty has to be 0.
 You need x86-64 Linux, or WSL2 on Windows. These steps were tested on Ubuntu 22.04.
 
 ```sh
-sudo apt install python3-venv g++ make perl git
+sudo apt update && sudo apt install python3-venv g++ make perl git curl
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt        # also installs Verilator 5 and Yosys
 ./get_antt.sh                          # builds the proof checker: needs Rust (https://rustup.rs) and about 20 minutes
@@ -125,6 +125,10 @@ python3 agent.py CIRCUIT.sv --table TABLE.png
 It shows the table that it read and asks for your approval. A question mark follows a cell that wasn't always read in the same
 way, and the number of a row that couldn't be compared with the picture. The lines below the table say what was read there. If a
 cell is wrong, say no, correct `out/NAME/contract.json`, and pass that file with `--contract`.
+
+The agent tries every input in two different orders, and with undefined values as 0 and as 1. So a circuit fails if an output that
+the contract gives is undefined, or if a latch holds an old value that shows. The agent also warns about a latch or a register
+that the test doesn't notice.
 
 The circuit can have at most 20 input bits. Comments beside the ports help Nemotron match them with the picture. It never
 sees the rest of the circuit.

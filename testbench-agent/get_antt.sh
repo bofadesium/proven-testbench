@@ -9,6 +9,11 @@ set -eu
 tested=3237c1496bb7566637d2bacf51c67d8c984d4e56
 here=$(cd "$(dirname "$0")" && pwd)
 
+if [ $# -eq 0 ] && ! command -v cargo >/dev/null; then
+    echo "There is no cargo here. Install Rust from https://rustup.rs, run . \"\$HOME/.cargo/env\" and then this again." >&2
+    exit 1
+fi
+
 if [ $# -gt 0 ]; then
     rattle=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null || (cd "$1" && pwd))
     commit=$(git -C "$rattle" rev-parse HEAD 2>/dev/null || echo unknown)
