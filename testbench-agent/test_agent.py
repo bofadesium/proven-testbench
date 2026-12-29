@@ -10,12 +10,14 @@ from types import SimpleNamespace
 from unittest import mock
 
 import antt
+import cell_check
+import draw_tables
 import invariant
 import read_table
 import row_check
 import write_model
 from openai import OpenAIError
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from agent import describe, load_contract
 from bugs import Bug, versions_of
@@ -307,13 +309,106 @@ class Rows(unittest.TestCase):
             self.assertEqual(sum(one != other for one, other in zip(meant(contract), meant(approved(name)[1]))), 4)
 
 
+class Cells(unittest.TestCase):
+    """A gate array with formulas, in a picture that is drawn for the test. In its notes, + means OR."""
+    PORTS = ("gates", [Port("s", 2), Port("a", 4), Port("b", 4)], [Port("f", 4)])
+    DRAWN = [["L", "L", "A[B]"], ["L", "H", "[A]B"], ["H", "L", "[AB]"], ["H", "H", "A + B"]]
+    TEXTS = ["A ~B", "~A B", "~(A B)", "A + B"]
+    MEANT = {"A ~B": "a & ~b", "~A B": "~a & b", "~(A B)": "~(a & b)", "A + B": "a | b"}
+
+    def table(self, texts: list[str], **meanings: str) -> Table:
+        return Table.from_json(*self.PORTS, {
+            "columns": [{"heading": "S1", "signal": "s[1]"}, {"heading": "S0", "signal": "s[0]"}, {"heading": "F", "signal": "f"}],
+            "rows": [[*row[:2], text] for row, text in zip(self.DRAWN, texts)],
+            "meanings": {"L": "0", "H": "1", **self.MEANT, "A + B": meanings.get("plus", "a | b")}})
+
+    def check(self, table: Table, read: list[str], asked: dict | list | None = None, doubts: list[Doubt] = ()):
+        """Checks a table with cells that are read as given, by the row that they are in. A list has an answer for each time."""
+        answers = iter(asked if isinstance(asked, list) else [asked] * cell_check.ASKED)
+        lines = [Line(Image.new("RGB", (1, 1)), ["|".join(plain(cell.text) for cell in row)] * 2) for row in table.rows]
+        pictures = {id(line.image): row for line, row in zip(lines, range(4))}
+        self.sent = []
+
+        def ask(messages, effort="medium"):
+            shown, text = messages[0]["content"]
+            self.sent.append(text["text"])
+            return SimpleNamespace(text=json.dumps(next(answers)) if effort == "medium" else read[shown])
+
+        def cells(image):
+            row = pictures[id(image)]
+            return [(None, True), (None, True), (row, False)]
+
+        with mock.patch.object(cell_check, "picture", side_effect=lambda image, width=0: image), \
+                mock.patch.object(cell_check, "cells_of", side_effect=cells):
+            return cell_check.check_cells(SimpleNamespace(ask=ask), "module", Path("table.png"), table, list(doubts), 5, {}, lines)
+
+    def test_cuts_the_drawings_into_cells(self):
+        for name, table in TABLES.items():
+            _, groups, rows, _ = table()
+            with Image.open(DESIGNS / name / "table.png") as image:
+                lines = lines_of(image.convert("RGB"))[3:3 + len(rows)]
+            for row, line in zip(rows, lines):
+                self.assertEqual([single for _, single in cell_check.cells_of(line)], [len(text) == 1 for text in row], (name, row))
+        self.assertEqual(cell_check.cells_of(Image.new("RGB", (300, 60), "white")), [])
+
+    def test_moves_a_letter_with_a_bar_away_from_its_neighbours(self):
+        """Then Nemotron can see where the bar ends."""
+        def widths(text: str) -> tuple[list[int], int]:
+            image = Image.new("RGB", (200, 60), "white")
+            draw_tables.write(ImageDraw.Draw(image), (100, 30), text, draw_tables.font(19))
+            (cell, _), = cell_check.cells_of(image)
+            return [piece.right - piece.left for piece in cell_check.strokes(cell)], cell.width
+
+        self.assertGreater(widths("A[B]")[1], widths("AB")[1] + cell_check.LETTER / 2)
+        self.assertEqual(len(widths("A[B]")[0]), 3)  # A, B and the bar, without a rest of the bar above the A
+        self.assertEqual(widths("[AB]")[0][0], max(widths("[AB]")[0]))  # one bar above both
+
+    def test_a_cell_is_read_once_if_it_agrees(self):
+        table, doubts, _ = self.check(self.table(self.TEXTS), self.TEXTS)
+        self.assertEqual((table.to_json(), doubts, len(self.sent)), (self.table(self.TEXTS).to_json(), [], 4))
+
+    def test_a_cell_counts_more_than_the_copies(self):
+        copied = self.table(["~(A B)", *self.TEXTS[1:]])
+        table, (doubt,), _ = self.check(copied, self.TEXTS, self.MEANT)
+        self.assertEqual(table.contract().expected(), self.table(self.TEXTS).contract().expected())
+        self.assertEqual((doubt.row, doubt.column, doubt.alone), (0, 2, "A ~B"))
+        self.assertEqual(len(self.sent), 4 + 2 + cell_check.ASKED)
+
+    def test_a_cell_in_doubt_is_read_three_times(self):
+        """One reading can have the same mistake as the copies."""
+        doubt = Doubt(0, 2, (("A ~B", "a & ~b", 3), ("~(A B)", "~(a & b)", 2)))
+        self.check(self.table(self.TEXTS), self.TEXTS, self.MEANT, [doubt])
+        self.assertEqual(len(self.sent), 4 + 2 + cell_check.ASKED)
+
+    def test_the_meaning_counts_on_which_the_answers_agree(self):
+        copied = self.table(["~(A B)", *self.TEXTS[1:]], plus="a + b")  # every copy took + for plus
+        table, doubts, _ = self.check(copied, self.TEXTS, self.MEANT)
+        self.assertEqual(table.rows[3][2].meaning, "a | b")
+        self.assertEqual([(doubt.row, doubt.asked) for doubt in doubts], [(0, (("a & ~b", 5),)), (3, (("a | b", 5),))])
+
+    def test_three_answers_are_enough_if_most_copies_say_the_same(self):
+        plus = {**self.MEANT, "A + B": "a + b"}
+        for copied, changed, sure in (("a | b", "a | b", True), ("a + b", "a + b", False)):
+            doubt = Doubt(3, 2, (("A + B", copied, 3), ("A + B", "a + b" if copied == "a | b" else "a | b", 2)))
+            table, (doubt,), _ = self.check(self.table(self.TEXTS, plus=copied), self.TEXTS, [self.MEANT, plus] * 2 + [self.MEANT], [doubt])
+            self.assertEqual((table.rows[3][2].meaning, doubt.sure), (changed, sure))  # if it isn't sure, examples decide
+
+    def test_answers_that_cannot_be_used_change_nothing(self):
+        for asked in (None, {}, {"A + B": "a plus b"}):
+            table, doubts, _ = self.check(self.table(["~(A B)", *self.TEXTS[1:]]), self.TEXTS, asked)
+            self.assertEqual(table.rows[3][2].meaning, "a | b")
+            self.assertEqual([(doubt.row, doubt.alone) for doubt in doubts], [(0, "A ~B")])
+
+
 class Approval(unittest.TestCase):
     def test_says_what_to_check(self):
-        doubts = [Doubt(1, 4, (("L", "0", 4), ("H", "1", 1)), alone="H"), Doubt(2, 3, (("H", "1", 3), ("H", "0", 2)), alone="H", fits="1")]
+        doubts = [Doubt(1, 4, (("L", "0", 4), ("H", "1", 1)), alone="H"), Doubt(2, 3, (("H", "1", 3), ("H", "0", 2)), alone="H", fits="1"),
+                  Doubt(2, 5, (("H", "1", 5),), asked=(("0", 4), ("x", 1)))]
         text = describe(read_table.Reading(Table.from_json(*GATE, TABLE), doubts, 5, {3: "L|H L|H H L", 4: ""}), 5)
         for part in ("5 of 5 copies", "3 of 5 rows were also read by themselves", "**H** ?", "\n| 3 | ", "\n| **4** ? | ",
-                     "row 2, Y1: the copies have 'L' (`0`) 4 times, 'H' (`1`) once. The row by itself has 'H'.\n",
+                     "row 2, Y1: the copies have 'L' (`0`) 4 times, 'H' (`1`) once. By itself, it was read as 'H'.\n",
                      "row 3, Y0: the copies have 'H' (`1`) 3 times, 'H' (`0`) 2 times. Worked examples fit `1`.\n",
+                     "Y2: the copies have 'H' (`1`) 5 times. Asked only for the meaning, Nemotron said `0` 4 times, `x` once.\n",
                      "row 4: by itself, it was read as 'L|H L|H H L'.\n", "row 5: it couldn't be read by itself."):
             self.assertIn(part, text)
 

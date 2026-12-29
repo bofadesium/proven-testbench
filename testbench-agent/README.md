@@ -6,8 +6,8 @@ to pass a proof checker or a simulator before the agent believes it.
 **A circuit without memory**, such as a decoder or an ALU. The contract is the function table in its datasheet.
 
 1. NVIDIA Nemotron 3.5 Super VL, on Nebius Token Factory, copies the table from a picture. It makes five copies of the whole
-   table, and also reads each row by itself. The agent takes the most common reading of every cell, but what a row says by
-   itself counts more.
+   table, and also reads each row and each formula by itself. The agent takes the most common reading of every cell, but what
+   was read by itself counts more.
 2. You compare the table with the picture and approve it. The agent marks each cell that wasn't always read in the same way.
 3. Nemotron writes a model of the circuit in AnTT, the proof language of Anthropic's
    [Rattle](https://github.com/anthropics/rattle). AnTT accepts the model only with a proof that it meets the contract for
@@ -160,14 +160,14 @@ and runs only the random test.
 
 ## Results
 
-Measured on 2026-12-26 with `nvidia/Nemotron-3.5-Super-VL`, and the copying on 2026-12-28:
+Measured on 2026-12-26 with `nvidia/Nemotron-3.5-Super-VL`, and the copying on 2026-12-28 and 29:
 
 | Step | Result |
 |---|---|
 | Copying a table | Right in 18 of 18 runs, over six simple circuits and 12 changed versions of their tables |
 | Copying TI's table of the SN74HC138 from a screenshot | All 154 cells right in 4 of 4 runs |
 | Copying the same table with 8 changed cells | Right in 4 of 4 runs |
-| Copying the LS181 table, with 48 functions | Wrong in 2 of 2 runs: small bars over letters are misread. Each of the 8 or 9 wrong cells had a question mark, or its row did. The contract here was corrected by hand |
+| Copying the LS181 table, with 48 functions (2026-12-29) | Right in 7 of 10 runs, two of them after four rows had exchanged their outputs. The other three had 1, 1 and 4 wrong formulas, each with a question mark. Before the agent read each formula by itself, no run was right |
 | Writing a model that AnTT proves | 24 of 24 runs over eight circuits, 22 of them on the first try |
 | Finding bugs with the proven keys | 49 of 49 over seven circuits, and no false alarm |
 | Random test of the queue with ten planted bugs | Finds nine. Its shortest failing sequences have 1 to 18 clock edges |
@@ -196,12 +196,26 @@ cells in a screenshot of the function table in TI's
 It isn't only the chip's name that does this. In our own drawing of this table, without the name and with the same cells
 changed, 3 of 8 copies had old values too. In the 12 other changed drawings, it was 2 of 60 copies.
 
+### Why it reads each formula by itself
+
+In the LS181's table, a short bar over one letter decides between A AND NOT B and NOT (A AND B). In the whole table, and also in
+a row by itself, Nemotron often misread it: before this step, 2 to 24 of the 112 cells were wrong in each of 17 runs.
+
+- **Reading:** the agent cuts out each cell that has more than one sign, enlarges it, and moves a letter with a bar away from
+  its neighbours. Then 323 of 324 readings were right, over the LS181's formulas in four fonts and sizes. In the full runs, all
+  112 cells were copied right in 13 of 14.
+- **Meaning:** the notes below the table say that + means OR, but many copies took it for plus. So if a formula is in doubt,
+  the agent also asks five times only for what the texts mean. If four answers agree, that counts. Three are enough if most
+  copies say the same. The last wrong formulas in the results above are of this kind, or a bar that was misread again.
+
+The six simpler tables stayed right in 16 of 16 runs with this step, nine of them with exchanged rows.
+
 ### Why it works out examples
 
 Nemotron is better at an example than at a formula. The subtraction of the LS381 depends on a carry, and about half of the
 copies had a wrong formula for it. But when it was asked for the result with certain numbers, it was right 24 of 24 times. So
-where the copies understand the same text in different ways, the agent asks for the output on inputs that tell the formulas
-apart, and takes the formula that fits.
+where the copies understand the same text in different ways, and asking for the meaning doesn't settle it, the agent asks for the
+output on inputs that tell the formulas apart, and takes the formula that fits.
 
 ## What the proof covers
 
@@ -220,7 +234,7 @@ apart, and takes the formula that fits.
 | File | What it does |
 |---|---|
 | `agent.py` | The command line, and the steps above |
-| `read_table.py`, `row_check.py`, `table.py` | Copying a table, comparing the copies and the single rows, and turning a table into rules |
+| `read_table.py`, `row_check.py`, `cell_check.py`, `table.py` | Copying a table, comparing the copies with the single rows and formulas, and turning a table into rules |
 | `rules.py` | The contract's rules: SystemVerilog expressions, and checks that they cover every input and never disagree |
 | `clauses.py`, `antt.py`, `write_model.py` | The rules in AnTT, running the proof checker, and asking Nemotron for a model |
 | `simulate.py` | The testbench for a circuit without memory, and running Verilator |
