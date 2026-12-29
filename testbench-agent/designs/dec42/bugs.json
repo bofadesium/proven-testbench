@@ -1,0 +1,9 @@
+[
+  {"name": "Code 10 is taken as valid and lights output 8", "edits": [["y_n[bcd] = 1'b0;", "y_n[bcd] = 1'b0;\n        if (bcd == 4'd10) y_n[8] = 1'b0;"]]},
+  {"name": "Only three bits of the code are looked at", "edits": [["if (bcd < 4'd10) y_n[bcd]", "y_n[bcd[2:0]]"]]},
+  {"name": "Output 9 never goes low", "edits": [["4'd10", "4'd9"]]},
+  {"name": "The outputs are active high", "edits": [["10'b1111111111", "10'b0000000000"], ["1'b0", "1'b1"]]},
+  {"name": "All outputs are low for the unused codes", "edits": [["10'b1111111111", "bcd > 4'd9 ? 10'b0000000000 : 10'b1111111111"]]},
+  {"name": "The code is taken as excess-3", "edits": [["if (bcd < 4'd10) y_n[bcd]", "if (bcd > 4'd2 && bcd < 4'd13) y_n[bcd - 4'd3]"]]},
+  {"name": "The outputs are numbered from the other end", "edits": [["y_n[bcd]", "y_n[4'd9 - bcd]"]]}
+]

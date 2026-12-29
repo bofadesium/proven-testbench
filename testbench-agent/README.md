@@ -181,6 +181,42 @@ measurements. For the circuits with a table, it also asks Nemotron for ordinary 
 written straight from the same picture. 29 of 30 such keys for the simple circuits were right. For the LS181 four of five were
 wrong and would have reported a correct circuit as broken, and the fifth program crashed.
 
+### Compared with ordinary tests from the same model
+
+`compare_tests.py` has Nemotron test a circuit in three ways, each from the same picture and with nobody helping. The agent copies
+the table and proves a model, but no person corrects the table. An ordinary answer key is a Python program, which is compared with
+the circuit on every input. An ordinary testbench is written in SystemVerilog, and errors of the compiler go back up to twice.
+
+A test is only usable if it passes the correct circuit. Measured on 2026-12-29 over 16 circuits, nine of them new:
+
+| | Agent | Ordinary key | Ordinary testbench |
+|---|---|---|---|
+| Usable tests, 14 circuits | **42 of 42** | 127 of 140 | 115 of 140 |
+| Usable tests, parity generator | 0 of 3 | **10 of 10** | **10 of 10** |
+| Usable tests, LS181 | 0 of 3 | 0 of 10 | 0 of 10 |
+| Bugs that the usable tests miss | none | none | 90 of 2,701 |
+| Right keys for a changed table, on the same 28 pictures | **28 of 28** | 19 of 28 | not measured |
+| Cost of a test | $0.042 | $0.003 | $0.004 |
+
+- **A changed table is where the agent wins.** Two pairs of rows exchange their outputs, so the page differs from the usual
+  part. For five changed versions of each of 15 tables, 27 of 75 ordinary keys were wrong, and 8 of those were exactly right for the
+  unchanged part. More keys don't help much: a vote of three was right for 9 of 14 changed tables.
+- **For a table as it usually is, the agent isn't worth its price.** The vote of five ordinary keys was right in 29 of 32 cases, for
+  a third of the cost. Two of the three wrong votes are for the LS181.
+- **The agent can't use the parity generator's table**, where a row says "0, 2, 4, 6, 8" inputs are high. It gives up with an error.
+- **It never gave a wrong key without a warning.** It got the LS181 wrong in all five runs, two of them with a changed table. Each
+  time, correcting only the cells and rows with a question mark makes the contract right.
+- **An ordinary testbench fails more often.** 25 of 160 reported a correct circuit as broken, and 10 stopped or ran without an end. None
+  of those that tried every input missed a bug.
+- **Circuits with memory are the hardest for a testbench.** From the same contract that the agent uses, 7 of 10 testbenches for the
+  queue of eight bytes were usable, and they found 52 of 70 bugs. For the calculator's memory it was 4 of 10, and 12 of 32 bugs.
+  None found the bug that needs 257 clock edges.
+
+A right key finds every bug, because it is compared on every input, so the first rows matter most. The bugs are seven or so per
+circuit that we planted, and up to 20 more that `mutants.py` made by changing one sign or bit. We drew all the tables ourselves and made
+up the changes. The agent had 3 runs per circuit and the others 10. `measured/compare_tests.jsonl` has every answer, and
+`python3 compare_tests.py --summary` counts them again without a key.
+
 ### Why it reads each row by itself
 
 When Nemotron sees a whole table, it may write down what it expects instead of what is there. To measure that, we changed 8
@@ -226,7 +262,9 @@ apart, and takes the formula that fits.
 | `simulate.py` | The testbench for a circuit without memory, and running Verilator |
 | `clocked.py`, `sequences.py` | The contract of a circuit with memory, and testing it on sequences of inputs |
 | `netlist.py`, `invariant.py`, `facts.py` | Translating a circuit with memory to AnTT, asking Nemotron for facts, and trying each fact on a simulated run |
-| `plain_key.py`, `bugs.py`, `compare.py`, `compare_reading.py` | The baseline, the planted bugs, and the measurements |
+| `plain_key.py`, `plain_testbench.py` | The baselines: an ordinary answer key and an ordinary testbench |
+| `bugs.py`, `mutants.py` | The bugs that we planted, and small ones that a program makes |
+| `compare.py`, `compare_reading.py`, `compare_tests.py` | The measurements. `measured/` has the answers of the last one |
 | `designs/` | The circuits with their contracts, proven models or facts, and bugs |
 | `board/de2_115/`, `designs/lab9ALU/board/` | The decoder and the ALU on a DE2-115 board, each beside its answer key |
 

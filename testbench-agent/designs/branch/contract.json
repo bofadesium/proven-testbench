@@ -1,0 +1,63 @@
+{
+ "columns": [
+  {
+   "heading": "FUNCT3",
+   "signal": "funct3"
+  },
+  {
+   "heading": "TAKEN",
+   "signal": "taken"
+  }
+ ],
+ "rows": [
+  [
+   "000",
+   "RS1 = RS2"
+  ],
+  [
+   "001",
+   "RS1 ≠ RS2"
+  ],
+  [
+   "010",
+   "never"
+  ],
+  [
+   "011",
+   "never"
+  ],
+  [
+   "100",
+   "RS1 < RS2, signed"
+  ],
+  [
+   "101",
+   "RS1 ≥ RS2, signed"
+  ],
+  [
+   "110",
+   "RS1 < RS2, unsigned"
+  ],
+  [
+   "111",
+   "RS1 ≥ RS2, unsigned"
+  ]
+ ],
+ "meanings": {
+  "000": "3'b000",
+  "001": "3'b001",
+  "010": "3'b010",
+  "011": "3'b011",
+  "100": "3'b100",
+  "101": "3'b101",
+  "110": "3'b110",
+  "111": "3'b111",
+  "RS1 = RS2": "a == b",
+  "RS1 ≠ RS2": "a != b",
+  "never": "1'b0",
+  "RS1 < RS2, signed": "$signed(a) < $signed(b)",
+  "RS1 ≥ RS2, signed": "$signed(a) >= $signed(b)",
+  "RS1 < RS2, unsigned": "a < b",
+  "RS1 ≥ RS2, unsigned": "a >= b"
+ }
+}

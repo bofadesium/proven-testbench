@@ -2,6 +2,7 @@
 
 Text in square brackets gets a bar above it, which marks an active-low signal or an inverted value.
 """
+import json
 import re
 from pathlib import Path
 
@@ -184,8 +185,75 @@ def calculator():
              "A comparison makes result 1 if it is true and 0 if it is false. It takes A and B as unsigned numbers."])
 
 
+def drawn_from(name, title, groups, notes):
+    """A table with the rows of an approved contract, where ~(D0) is D0 with a bar above it."""
+    rows = json.loads((HERE / f"designs/{name}/contract.json").read_text())["rows"]
+    texts = [[cell if isinstance(cell, str) else next(iter(cell)) for cell in row] for row in rows]
+    return title, groups, [[re.sub(r"~\((\w+)\)", r"[\1]", text) for text in row] for row in texts], notes
+
+
+def selector():
+    return drawn_from("mux151", "8-line to 1-line data selector: function table",
+                      [("STROBE", ["[G]"]), ("SELECT", ["C", "B", "A"]), ("OUTPUTS", ["Y", "W"])],
+                      [LEVELS, "D0 to D7 are the levels of the data inputs. A bar above a level inverts it.",
+                       "C is the most significant select bit."])
+
+
+def decimal():
+    return drawn_from("dec42", "BCD to decimal decoder: function table",
+                      [("BCD INPUT", list("DCBA")), ("DECIMAL OUTPUT", [str(number) for number in range(10)])],
+                      ["H = HIGH voltage level, L = LOW voltage level. D is the most significant bit."])
+
+
+def shifter():
+    return drawn_from("shift8", "8-bit shifter: operation table",
+                      [("INPUT", ["OP"]), ("OUTPUTS", ["Y7 to Y0", "COUT"])],
+                      ["A7 to A0 are the bits of the input word, and CIN is the carry input.",
+                       "The bits of Y are listed from Y7 on the left to Y0 on the right."])
+
+
+def saturating():
+    return drawn_from("sat5", "5-bit saturating adder and subtractor: function table",
+                      [("INPUTS", ["SGN", "SUB", "TRUE RESULT"]), ("OUTPUTS", ["Y", "SAT"])],
+                      ["TRUE RESULT is A + B when SUB = 0 and A − B when SUB = 1, before it is cut to 5 bits.",
+                       "With SGN = 1, A, B and Y are two's complement numbers from −16 to 15.",
+                       "With SGN = 0, they are unsigned numbers from 0 to 31."])
+
+
+def branches():
+    return drawn_from("branch", "Branch unit: function table", [("INPUT", ["FUNCT3"]), ("OUTPUT", ["TAKEN"])],
+                      ["TAKEN is 1 if the condition holds, and otherwise 0. RS1 and RS2 are words of 5 bits.",
+                       "A signed comparison takes them as two's complement numbers."])
+
+
+def control():
+    return drawn_from("aludec", "ALU decoder: function table",
+                      [("INPUTS", ["ALUOP", "FUNCT"]), ("OUTPUTS", ["ALUCTL", "ILLEGAL"])],
+                      ["All values are binary. X = don't care. \"any other\" is every FUNCT that has no row of its own."])
+
+
+def byte_lanes():
+    return drawn_from("lanes", "Byte lanes of a 32-bit store: function table",
+                      [("INPUTS", ["WE", "SZ1", "SZ0", "AD1", "AD0"]), ("BYTE ENABLES", ["BE3", "BE2", "BE1", "BE0"]), ("", ["FAULT"])],
+                      [LEVELS, "SZ1 and SZ0 are the size of the store, and AD1 and AD0 the lowest bits of its address."])
+
+
+def rounding():
+    return drawn_from("round", "Rounding decision: function table",
+                      [("INPUTS", ["RM", "SIGN", "L", "G", "S"]), ("OUTPUTS", ["UP", "BAD"])],
+                      ["All values are binary. X = don't care. SIGN is 1 for a negative result.",
+                       "L is the lowest bit that is kept, G the first bit that is dropped, and S is 1 if any later bit is 1."])
+
+
+def parity():
+    return drawn_from("par280", "9-bit parity generator and checker: function table",
+                      [("INPUTS", ["NUMBER OF INPUTS I0 TO I8 THAT ARE HIGH"]), ("OUTPUTS", ["EVEN", "ODD"])],
+                      ["H = HIGH voltage level, L = LOW voltage level."])
+
+
 TABLES = {"lab9ALU": calculator, "dec138": decoder, "cmp85": comparator, "enc148": encoder, "alu381": alu, "seg47": segments,
-          "alu181": function_generator}  # what draw_table needs besides the path
+          "alu181": function_generator, "mux151": selector, "dec42": decimal, "shift8": shifter, "sat5": saturating,
+          "branch": branches, "aludec": control, "lanes": byte_lanes, "round": rounding, "par280": parity}  # what draw_table needs besides the path
 
 if __name__ == "__main__":
     for name, table in TABLES.items():

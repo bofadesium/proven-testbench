@@ -1,0 +1,9 @@
+[
+  {"name": "A tie always rounds up", "edits": [["guard & (sticky | lsb)", "guard"]]},
+  {"name": "A tie never rounds up", "edits": [["(sticky | lsb)", "sticky"]]},
+  {"name": "Down and up are swapped", "edits": [["= sign", "= ~sign "], ["= ~sign", "= sign "]]},
+  {"name": "Rounding down leaves out the sticky bit", "edits": [["= sign & (guard | sticky)", "= sign & guard"]]},
+  {"name": "Rounding up leaves out the guard bit", "edits": [["= ~sign & (guard | sticky)", "= ~sign & sticky"]]},
+  {"name": "Ties away from zero needs the sticky bit", "edits": [["up = guard;", "up = guard & sticky;"]]},
+  {"name": "The unused modes aren't reported", "edits": [["bad = 1'b1", "bad = 1'b0"]]}
+]

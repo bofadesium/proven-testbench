@@ -1,0 +1,9 @@
+[
+  {"name": "Immediate or gives an add", "edits": [["2'b11:   aluctl = 3'b001", "2'b11:   aluctl = 3'b010"]]},
+  {"name": "The top bit of FUNCT is ignored", "edits": [["case (funct)", "case ({1'b1, funct[4:0]})"]]},
+  {"name": "Set on less than gives a subtraction", "edits": [["3'b111", "3'b110"]]},
+  {"name": "AND and OR are swapped", "edits": [["6'b100100:", "6'b100101 :"], ["6'b100101:", "6'b100100 :"]]},
+  {"name": "An unknown FUNCT isn't reported", "edits": [["illegal = 1'b1", "illegal = 1'b0"]]},
+  {"name": "ADDU counts as ADD", "edits": [["6'b100000:", "6'b100000, 6'b100001:"]]},
+  {"name": "FUNCT is also checked for a load", "edits": [["illegal = 1'b0;", "illegal = aluop == 2'b00 && funct == 6'b111111;"]]}
+]

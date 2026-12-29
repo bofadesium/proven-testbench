@@ -1,0 +1,9 @@
+[
+  {"name": "Signed subtraction that is too low gives the largest number", "edits": [["y   = sgn ? 5'b10000", "y   = sgn ? (sub ? 5'b01111 : 5'b10000)"]]},
+  {"name": "The upper signed limit is one too low", "edits": [["7'sd15", "7'sd14"]]},
+  {"name": "The lower signed limit is one too high", "edits": [["-7'sd16", "-7'sd15"]]},
+  {"name": "Unsigned subtraction wraps around", "edits": [["r < (sgn ? -7'sd16 : 7'sd0)", "sgn && r < -7'sd16"]]},
+  {"name": "The operands are always taken as unsigned", "edits": [["sgn & a[4]", "1'b0"], ["sgn & b[4]", "1'b0"]]},
+  {"name": "The flag stays low when a sum is too high", "edits": [["y   = sgn ? 5'b01111 : 5'b11111;\n            sat = 1'b1;", "y   = sgn ? 5'b01111 : 5'b11111;"]]},
+  {"name": "The subtraction is the wrong way around", "edits": [["wide_a - wide_b", "wide_b - wide_a"]]}
+]

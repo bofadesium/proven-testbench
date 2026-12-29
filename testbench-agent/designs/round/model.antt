@@ -1,0 +1,8 @@
+model : ℕ → Bool → Bool → Bool → Bool → (Bool × Bool)
+model rm sign lsb guard sticky =
+    if eqb rm 0 then ((guard && (lsb || sticky)), leb 5 rm)
+    else if eqb rm 1 then (false, leb 5 rm)
+    else if eqb rm 2 then ((sign && (guard || sticky)), leb 5 rm)
+    else if eqb rm 3 then (((not sign) && (guard || sticky)), leb 5 rm)
+    else if eqb rm 4 then (guard, leb 5 rm)
+    else (false, leb 5 rm)

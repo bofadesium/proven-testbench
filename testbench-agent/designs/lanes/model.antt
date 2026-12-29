@@ -1,0 +1,21 @@
+model : Bool → ℕ → ℕ → (ℕ × Bool)
+model we size addr =
+  if not we then
+    (0, false)
+  else if eqb size 0 then
+    (if eqb addr 0 then 1
+     else if eqb addr 1 then 2
+     else if eqb addr 2 then 4
+     else 8, false)
+  else if eqb size 1 then
+    if eqb (addr % 2) 1 then
+      (0, true)
+    else
+      (if eqb addr 0 then 3 else 12, false)
+  else if eqb size 2 then
+    if eqb addr 0 then
+      (15, false)
+    else
+      (0, true)
+  else
+    (0, true)

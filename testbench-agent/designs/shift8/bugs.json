@@ -1,0 +1,9 @@
+[
+  {"name": "The arithmetic shift fills with zero", "edits": [["{a[0], a[7], a[7:1]}", "{a[0], 1'b0, a[7:1]}"]]},
+  {"name": "Rotate left goes through the carry", "edits": [["{a[7], a[6:0], a[7]}", "{a[7], a[6:0], cin}"]]},
+  {"name": "Rotate right through carry leaves the carry out", "edits": [["{a[0], cin, a[7:1]}", "{a[0], a[0], a[7:1]}"]]},
+  {"name": "The two rotates through carry are swapped", "edits": [["3'b110:", "3'b111 :"], ["3'b111:", "3'b110 :"]]},
+  {"name": "Shift left gives the wrong carry", "edits": [["{a[7], a[6:0], 1'b0}", "{a[6], a[6:0], 1'b0}"]]},
+  {"name": "No operation clears the carry", "edits": [["{cin, a}", "{1'b0, a}"]]},
+  {"name": "Shift right keeps the carry", "edits": [["{a[0], 1'b0, a[7:1]}", "{cin, 1'b0, a[7:1]}"]]}
+]
