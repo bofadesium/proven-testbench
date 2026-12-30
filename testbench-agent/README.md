@@ -99,8 +99,9 @@ pip install -r requirements.txt        # also installs Verilator 5 and Yosys
 If you have Rattle's source code already, use `./get_antt.sh /path/to/rattle`. It takes the proof checker from there if
 Rattle was built, and otherwise builds only the proof checker. The full Rattle compiler isn't needed.
 
-Try it without an API key. `python3 replay.py` shows the agent at work from [recorded answers](recorded/README.md) of Nemotron. No
-model is called, but AnTT and Verilator check everything again. These commands use a saved model and saved facts, and have them proven again:
+Try it without an API key. `python3 replay.py` shows what the agent did in live runs, from [recorded answers](recorded/README.md)
+of Nemotron. No model is called, but AnTT checks the recorded models again, and Verilator runs the circuits. The next commands use a
+saved model and saved facts, and have them proven again:
 
 ```sh
 python3 agent.py designs/lab9ALU/lab9ALU.sv designs/lab9ALU/fixed.sv \
