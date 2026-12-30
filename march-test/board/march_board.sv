@@ -23,6 +23,7 @@ module march_board #(
     // The switches come from people, so they are brought into the clock domain first, and stay the same during a test.
     logic [17:0] first, settled, sw = '0;
     logic        start = 1'b0, waiting = 1'b1;
+    logic        done, failed;  // from march_engine, below
     always_ff @(posedge CLOCK_50) begin
         first   <= SW;
         settled <= first;
@@ -41,7 +42,7 @@ module march_board #(
 
     logic [ADDRESS_BITS-1:0] aggressor, address, failed_address;
     logic [4:0]              step, failed_step;
-    logic                    enable, write, data, q, done, failed;
+    logic                    enable, write, data, q;
     assign aggressor = sw[8] ? ADDRESS_BITS'(16'h1234) : ADDRESS_BITS'(16'hF00D);
     march_engine #(.ADDRESS_BITS(ADDRESS_BITS)) engine (
         .clk(CLOCK_50), .start, .step, .word(steps[{sw[17], step}]), .enable, .write, .address, .data, .q, .done, .failed,

@@ -26,5 +26,7 @@ To load it, follow the steps for the [decoder](../../../board/de2_115/README.md#
    and now the original leaves the overflow light off.
 3. Put SW17 down. The corrected ALU turns the overflow light on, as the key says, and LEDG8 replaces LEDR16.
 
-This was checked in simulation with 40,000 switch settings, on the source and on the circuit that Yosys builds from it. It
-has not been compiled in Quartus or run on a board yet.
+This was checked in simulation for all 65,536 settings of the switches that are used, on the source and on the circuit that
+Yosys builds from it. The lights and the displays are right for every one, and the two rows of LEDs differ for 8,192, all with
+the original ALU. The pins match the user manual of the board. It has not been compiled in Quartus or run on a board yet.
+`lab9ALU_board_tb.sv` is the simulation, and `python3 -m unittest test_boards` in the agent's folder runs it.
