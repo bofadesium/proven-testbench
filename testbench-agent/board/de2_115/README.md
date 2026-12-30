@@ -35,7 +35,27 @@ If something goes wrong:
 | No USB-Blaster in the list, on Linux | Allow your user to use USB device 09fb:6001 with a udev rule |
 | No USB-Blaster in WSL | WSL doesn't see USB devices by itself. Use the Programmer on Windows |
 
-Warnings about unused switches and about LEDs that are stuck at GND are expected, because not all of them are used.
+## What Quartus says
+
+Quartus Prime Lite 22.1 compiles this project and the two others with 0 errors. The board's clock runs at 50 MHz.
+
+| | Decoder | [ALU](../../designs/lab9ALU/board/) | [RAM test](../../../march-test/board/) |
+|---|---|---|---|
+| Logic elements, of 114,480 | 68 | 342 | 370 |
+| Memory blocks, of 432 | 0 | 28 | 9 |
+| Highest clock | 250 MHz | 113 MHz | 96 MHz |
+
+It also gives 31 to 57 warnings for each project. These are all expected:
+
+| Number | Why it is there |
+|---|---|
+| 13024, 13410, 15610 and 21074 | Some of the board's switches, lights and segments aren't used |
+| 10030 | The answer key is only read, and never written |
+| 10230 | The ALU's subtraction is worked out in 32 bits and cut to 6, which is right |
+| 14284, 14285 and 14320 | The ALU's key has 7 bits in a memory that is 8 bits wide. Quartus leaves out the eighth |
+| 15714 | The project sets only the place and the voltage of each pin, and leaves the rest to Quartus |
+| 169177 | A reminder about pins at 3.3 V. Here that is the clock's |
+| 18236 and 292013 | About Quartus itself: how many processors it uses, and a feature that needs a paid license |
 
 ## Try it
 
@@ -48,5 +68,5 @@ Warnings about unused switches and about LEDs that are stuck at GND are expected
 can use it too.
 
 This was checked in simulation for all 64 inputs and both circuits, on the source and on the circuit that Yosys builds from
-it. The pins match the user manual of the board. It has not been compiled in Quartus or run on a board yet.
+it. The pins match the user manual of the board. It has not run on a board yet.
 `dec138_board_tb.sv` is the simulation, and `python3 -m unittest test_boards` in the agent's folder runs it.

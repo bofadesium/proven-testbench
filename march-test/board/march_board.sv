@@ -33,7 +33,7 @@ module march_board #(
         else if (done && !start && !waiting) waiting <= 1'b1;
     end
 
-    logic [4:0] steps [0:63];  // MATS+, then Nemotron's test
+    logic [7:0] steps [0:63];  // MATS+, then Nemotron's test. A step has 5 bits, but the file has two hex digits for each
     logic       key [0:1023];  // for each test: what AnTT has proven for {kind, d, x, aggressor is lower, its bit, the victim's bit}
     logic       proven;
     initial $readmemh("steps.hex", steps);
@@ -45,7 +45,7 @@ module march_board #(
     logic                    enable, write, data, q;
     assign aggressor = sw[8] ? ADDRESS_BITS'(16'h1234) : ADDRESS_BITS'(16'hF00D);
     march_engine #(.ADDRESS_BITS(ADDRESS_BITS)) engine (
-        .clk(CLOCK_50), .start, .step, .word(steps[{sw[17], step}]), .enable, .write, .address, .data, .q, .done, .failed,
+        .clk(CLOCK_50), .start, .step, .word(steps[{sw[17], step}][4:0]), .enable, .write, .address, .data, .q, .done, .failed,
         .failed_address, .failed_step);
     faulty_ram #(.ADDRESS_BITS(ADDRESS_BITS)) memory (
         .clk(CLOCK_50), .kind(sw[3:0]), .d(sw[5]), .x(sw[4]), .aggressor, .victim(ADDRESS_BITS'(16'hBEEF)), .preset(start),

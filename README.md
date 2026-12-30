@@ -142,7 +142,8 @@ what to expect. With that, the table was right in 4 of 4 runs.
 - **Only one table from a real datasheet has been tested**, and only as a clean screenshot. We don't know yet how well Nemotron
   copies a scanned or photographed page.
 - **The agent reads tables, not timing diagrams.** For a circuit with memory, you write the contract by hand.
-- **The board projects haven't run on a board.** All three work in simulation, but they haven't been compiled in Quartus.
+- **The board projects haven't run on a board.** All three work in simulation, and Quartus compiles them without errors,
+  fast enough for the board's clock.
 - **The circuits are small.** Without memory, a circuit can have at most 20 input bits. The two examples with memory store eight
   entries each.
 - **A proof covers only what the contract says**, so a person still has to check the contract.
