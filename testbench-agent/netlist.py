@@ -9,16 +9,25 @@ import re
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from clauses import spelled
-from rules import Port
+from rules import Port, uncommented
 
-YOSYS = ("read_verilog -sv circuit.sv; hierarchy -check -top {name}; proc; flatten; opt -keepdc -nodffe -nosdff; "
+READER = "read_slang -j 1 --top {name} circuit.sv; "  # goes by the standard, and refuses some code, such as a mix of = and <=
+OLD_READER = "read_verilog -sv -defer -noblackbox circuit.sv; "
+YOSYS = ("hierarchy -check -top {name}; proc; flatten; bwmuxmap; opt -keepdc -nodffe -nosdff; "
          "memory_collect; async2sync; dffunmap; pmuxtree; opt_clean; check -assert; write_json netlist.json; "
          "write_verilog -noattr netlist.v")
-FIND_MEMORY = ("read_verilog -sv circuit.sv; hierarchy -check -top {name}; proc; flatten; opt_clean; write_json netlist.json; "
-               "write_verilog -noattr netlist.v")
+AS_BUILT = ("hierarchy -check -top {name}; proc -noopt; flatten; bwmuxmap; simplemap t:$buf; "
+            # In a copy, constants become parts, too. So the check there sees everything that drives a wire.
+            "design -push-copy; hilomap -locell tied_to_0 y -hicell tied_to_1 y; tribuf -merge -logic; add -mod tied_to_0 tied_to_1; "
+            "add -output y 1 tied_to_0 tied_to_1; tee -q -o drivers.txt check {name}; write_json drivers.json; "
+            "design -pop; opt_expr -keepdc; tribuf -merge -logic; opt_clean; delete t:$print t:$check; "
+            "tee -q -o check.txt check; write_json netlist.json; write_verilog -noattr netlist.v")
+ONE_SHOWN = "A simulation may show the value of only one of them"
+REFUSED = "Yosys refused the circuit: "
 COMPARE = {"$eq": "eqb {0} {1}", "$ne": "not (eqb {0} {1})", "$lt": "ltb {0} {1}", "$le": "leb {0} {1}",
            "$gt": "ltb {1} {0}", "$ge": "leb {1} {0}"}
 BITWISE = {"$and": "bit_and", "$or": "bit_or", "$xor": "bit_xor"}
@@ -30,28 +39,98 @@ class NetlistError(Exception):
     """A circuit that can't be translated, with the reason."""
 
 
-def read(source: str, name: str, script: str = YOSYS) -> tuple[dict, str]:
-    """The netlist of a circuit, as Yosys gives it in JSON and in Verilog."""
+def read(source: str, name: str, script: str = YOSYS) -> tuple[dict, str, dict[str, str]]:
+    """The netlist of a circuit, as Yosys gives it in JSON and in Verilog, and the other files that the script writes."""
+    try:
+        return run(READER + script, source, name)
+    except NetlistError as error:
+        if "check -assert" in str(error):
+            raise
+        try:
+            return run(OLD_READER + script, source, name)
+        except NetlistError as other:
+            raise NetlistError(f"{error}. Its older reader: {str(other).removeprefix(REFUSED)}") from None
+
+
+def run(script: str, source: str, name: str) -> tuple[dict, str, dict[str, str]]:
     with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / "circuit.sv").write_text(source)
+        (Path(folder) / "circuit.sv").write_text("`undef YOSYS " + source)  # what is only for Yosys says nothing about other tools
         done = subprocess.run([sys.executable, "-c", "import sys, yowasp_yosys; sys.exit(yowasp_yosys.run_yosys(sys.argv[1:]))",
                                "-q", "-p", script.format(name=name)], cwd=folder, capture_output=True, text=True)
+        log = done.stdout + done.stderr
         if done.returncode:
-            errors = [line for line in (done.stdout + done.stderr).splitlines() if "ERROR" in line]
-            raise NetlistError("Yosys refused the circuit: " + (errors or [done.stderr])[-1])
-        return json.loads((Path(folder) / "netlist.json").read_text())["modules"][name], (Path(folder) / "netlist.v").read_text()
+            errors = [line for line in log.splitlines() if "ERROR" in line]
+            raise NetlistError(REFUSED + (errors or [done.stderr])[0])
+        for port, bits, wanted in re.findall(r"Resizing cell port (\S+) from (\d+) bits? to (\d+) bits?", log):
+            if int(bits) < int(wanted):  # the old reader cuts off the carry of a sum that goes straight into a port
+                raise NetlistError(f"Yosys may leave out the top bits of what goes into {port}")
+        files = {path.name: path.read_text() for path in Path(folder).iterdir()} | {"log": log}
+        return json.loads(files["netlist.json"])["modules"][name], files["netlist.v"], files
 
 
-def memory_in(source: str, name: str) -> str:
-    """What holds an old value in a circuit that should have no memory, or nothing. Yosys finds it without a test."""
+@dataclass
+class Built:
+    """What Yosys makes of a circuit, as a tool for an FPGA would."""
+    verilog: str  # its netlist, in which an output that isn't driven is undefined. Empty if Yosys refuses the circuit
+    memory: str  # what holds an old value, or nothing
+    problem: str = ""  # why there is no netlist, or why it may be wrong
+    divides: bool = False  # by something that isn't a constant, and that may be 0
+    conflict: str = ""  # which parts of the circuit drive the same wire. That can't be hardware, though a simulation may pass
+
+
+def as_built(source: str, name: str) -> Built:
+    """Has Yosys build a circuit without translating it. This also finds memory without a test."""
     try:
-        module, _ = read(source, name, FIND_MEMORY)
-    except NetlistError as error:  # it refuses an always_comb block that needs a latch
-        latch = re.search(r"Latch inferred for signal `\S*?\.\\?([^.']+)'", str(error))
-        return f"a latch for {latch[1]}" if latch else ""
-    found = {"latch" if "latch" in cell["type"] or cell["type"] == "$sr" else "register" for cell in module["cells"].values()
+        module, verilog, files = read(source, name, AS_BUILT)
+    except NetlistError as error:
+        latch = re.search(r"Latch inferred for signal `\S*?\.\\?([^.']+)'", str(error))  # in an always_comb block, which it refuses
+        return Built("", f"a latch for {latch[1]}" if latch else "", str(error))
+    cells = module["cells"].values()
+    found = {"latch" if "latch" in cell["type"] or cell["type"] == "$sr" else "register" for cell in cells
              if re.match(r"\$(\w*dff\w*|\w*latch\w*|sr|ff|mem(wr)?(_v2)?)$", cell["type"])}
-    return " and ".join(f"a {kind}" for kind in sorted(found))
+    for loop in files["check.txt"].split("found logic loop")[1:]:
+        steps, wire = re.findall(r"cell \S+ \(\$(\w+)\).*\n +(\w+)", loop), re.search(r"wire \\(\S+)", loop)
+        holds = all(cell in ("mux", "pmux") and port != "S" for cell, port in steps)  # it only chooses between its old value and others
+        found.add(f"latch for {wire[1]}" if holds and wire else "loop without a register")
+    divides = any(cell["type"] in ("$div", "$mod", "$divfloor", "$modfloor") and set(cell["connections"]["B"]) - {"0", "1"}
+                  for cell in cells)
+    return Built(re.sub(r"\b\d+'s?[bh][0-9a-fxz]*z[0-9a-fxz]*", lambda number: number[0].replace("z", "x"), verilog),
+                 " and ".join(f"a {kind}" for kind in sorted(found)), simulated_in(files["log"]), divides,
+                 conflict_in(json.loads(files["drivers.json"])["modules"][name], files["drivers.txt"]))
+
+
+def conflict_in(module: dict, notes: str) -> str:
+    """The parts of a circuit that drive the same wire, by what Yosys notes before it tidies up. A tool for an FPGA refuses that."""
+    for wire, bit, unknown, drivers in re.findall(
+            r"(?:multiple conflicting drivers for [^\s.]+\.\\?(\S+?)(?: \[(\d+)\])?|conflicting with a constant \d+'(\w) driver):\n"
+            r"((?: {4}.*\n)+)", notes):
+        parts = [f"a constant {unknown}"] * bool(unknown)
+        for one in drivers.splitlines():
+            cell, port, tied = (re.search(wanted, one) for wanted in (r"of cell (\S+)", r"module input (.+)\[\d+\]", r"\(tied_to_(\d)\)"))
+            line = cell and re.search(r"circuit\.sv:(\d+)", module["cells"][cell[1]]["attributes"].get("src", ""))
+            parts.append(f"line {line[1]}" if line else f"the input {port[1]}" if port else f"a constant {tied[1]}" if tied else one.strip())
+        kinds = sorted(set(parts), key=lambda part: (part.startswith("line"), len(part), part))  # Yosys has no order of its own
+        if len(kinds) == 1 and kinds[0].startswith("a constant"):
+            continue  # the same value twice does no harm
+        bits = set(module["netnames"][wire]["bits"][int(bit or 0):][:1]) if wire in module["netnames"] else set()
+        names = [name for name, net in module["netnames"].items() if bits & set(net["bits"]) and not net["hide_name"]
+                 and module["ports"].get(name, {}).get("direction") != "input"]  # they are joined with it
+        target = " and ".join(names) or "the same wire"
+        return (f"{' and '.join(kinds)} drive {target} at once" if len(kinds) > 1 else f"{kinds[0]} drives {target} more than once") + f". {ONE_SHOWN}"
+    return ""
+
+
+def simulated_in(log: str) -> str:
+    """Names a function such as $time that the circuit uses. Yosys only notes that, and takes it for a wire of one bit."""
+    call = re.search(r"Identifier `\\?(\$\w+)' is implicitly declared", log)
+    return f"the circuit uses {call[1]}, which only a simulator has" if call else ""
+
+
+def left_out(source: str) -> list[str]:
+    """The macros for which a file has other code, which counts if a tool defines them. That code isn't tested."""
+    code = uncommented(source)
+    known = {"SYNTHESIS", "VERILATOR", *re.findall(r"`define\s+(\w+)", code)}  # Yosys defines the first one, and Verilator the second
+    return sorted(set(re.findall(r"`(?:ifn?def|elsif)\s+(\w+)", code)) - known)
 
 
 class Circuit:
@@ -61,7 +140,9 @@ class Circuit:
     """
 
     def __init__(self, source: str, name: str, clock: str):
-        (self.module, self.verilog), self.clock = read(source, name), clock
+        (self.module, self.verilog, files), self.clock = read(source, name), clock
+        if problem := simulated_in(files["log"]):
+            raise NetlistError(problem)
         ports = self.module["ports"]
         if clock not in ports:
             raise NetlistError(f"{clock} is not a port of {name}")
@@ -231,7 +312,9 @@ class Circuit:
             if text:
                 parts.append(text)
             at = end
-        return f"({' + '.join(parts)})" if len(parts) > 1 or parts and " " in parts[0] and parts[0][0] != "(" else "".join(parts) or "0"
+        if len(parts) == 1 and (" " not in parts[0] or parts[0][0] + parts[0][-1] == "()"):
+            return parts[0]
+        return f"({' + '.join(parts)})" if parts else "0"
 
     def _slice(self, signal: str, low: int, high: int) -> str:
         width, text = self.signals[signal]
@@ -269,8 +352,10 @@ class Circuit:
         kind, ends, width = cell["type"], cell["connections"], len(cell["connections"]["Y"])
         limit = 2 ** width
         if kind == "$mux":
-            show = self.word if width > 1 else self.flag
-            return f"if {self.flag(ends['S'])} then {show(ends['B'])} else {show(ends['A'])}"
+            show, chosen = self.word if width > 1 else self.flag, self.flag(ends["S"])
+            if (ends["A"], ends["B"]) == (["0"], ["1"]):
+                return chosen
+            return f"if {chosen} then {show(ends['B'])} else {show(ends['A'])}"
         if kind in COMPARE:
             size = max(len(ends["A"]), len(ends["B"]))
             a, b = (self.extended(cell, end, size) for end in "AB")

@@ -4,6 +4,7 @@ Contract.antt comes from the rules that a person approved. Model.antt is what Ne
 out of the model's reach, that the model meets the contract, and holds the answer key. Words.antt gives the language an
 if-then-else, so that a long list of cases needs no nested parentheses.
 """
+import atexit
 import json
 import os
 import re
@@ -59,6 +60,13 @@ def run(folder: Path, *arguments: str) -> subprocess.CompletedProcess:
         raise SystemExit(f"There is no proof checker at {home() / 'antt'}. The README says how to get it.")
     return subprocess.run([home() / "antt", *arguments], cwd=folder, capture_output=True, text=True, timeout=SECONDS,
                           env={**os.environ, "ANTT_CACHE_DIR": str(BUILD / "antt-cache")})
+
+
+def workplace(name: str) -> Path:
+    """The folder for a project's files. Each process has its own, so that two agents never check each other's files."""
+    folder = BUILD / f"{name}-{os.getpid()}"
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return folder
 
 
 def imports(text: str) -> str:
@@ -142,7 +150,7 @@ entries (suc more) index = word (model {' '.join(arguments)}) ∷ entries more (
 
 def check_project(name: str, modules: dict[str, str]) -> Verdict:
     """Accepts only if every module checks, with no axiom and no hole."""
-    folder = BUILD / name
+    folder = workplace(name)
     shutil.rmtree(folder, ignore_errors=True)  # AnTT refuses a project with files that belong to none of its modules
     (folder / "src").mkdir(parents=True)
     library = home() / "lib"
@@ -167,7 +175,7 @@ def prove(contract: Contract, model: str) -> Verdict:
 def answer_key(contract: Contract) -> list[int]:
     """Has AnTT work out the proven model for every input."""
     def entries(part: int) -> list[int]:
-        done = run(BUILD / contract.name, "nf", "--whole", "src/Check.antt", f"key-{part}")
+        done = run(workplace(contract.name), "nf", "--whole", "src/Check.antt", f"key-{part}")
         if done.returncode:
             raise RuntimeError(f"AnTT didn't work out the key:\n{done.stderr}")
         return [int(number) for number in re.findall(r"\d+", done.stdout)]

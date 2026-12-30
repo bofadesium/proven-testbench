@@ -57,7 +57,9 @@ def parse(text: str, ports: dict[str, Port]) -> tuple:
                 raise RuleError(f"{match[0].strip()!r} in {text!r} has a digit that doesn't go with '{base}") from None
             if not bits:
                 raise RuleError(f"{match[0].strip()!r} in {text!r} has no bits")
-            tokens.append(("number", number % 2 ** bits, bits, bool(s)))
+            if number >= 2 ** bits or s and base == "d" and number > 2 ** (bits - 1):  # -4'sd8 is the usual way to write -8
+                raise RuleError(f"{match[0].strip()!r} in {text!r} doesn't fit in {bits} {'signed ' if s else ''}bit{'s' * (bits > 1)}")
+            tokens.append(("number", number, bits, bool(s)))
         elif decimal:
             tokens.append(("number", int(decimal), 32, True))
         elif name == "$signed":
@@ -259,10 +261,13 @@ def check(e: tuple, ports: dict[str, Port], kept: int = 0, context: int = 0) -> 
     if kind in ("number", "port", "bits"):
         return
     if kind == "item":
+        fits(e[2], ports, f"the index of {e[1]}")
         return check(e[2], ports)
     if kind == "~" and width(e[1], ports) < kept and not is_signed(e[1]):
         raise RuleError(f"~ would invert {kept} bits here, because SystemVerilog first extends its operand of "
                         f"{width(e[1], ports)} with zeros. Use ! for a single bit, and sized numbers such as 4'd5")
+    if kind == ">>":
+        fits(e[1], ports, "what >> shifts", kept)
     if kind in COMPARISONS or kind in ("+", "-", "&", "|", "^") and len(e) == 3:
         signs = {sign for part in e[1:] for sign in signs_of(part)}
         if len(signs) == 2:
@@ -282,11 +287,20 @@ def check(e: tuple, ports: dict[str, Port], kept: int = 0, context: int = 0) -> 
     elif kind in ("join", "signed", "!", "&&", "||"):
         inside = [(0, 0)] * (len(e) - 1)
     elif kind in ("<<", ">>"):
-        inside = [(kept if kind == "<<" else context, context), (0, 0)]
+        inside = [(kept if kind == "<<" else max(kept, context), context), (0, 0)]
     else:
         inside = [(kept, context)] * (len(e) - 1)
     for part, (bits, wide) in zip(e[1:], inside):
         check(part, ports, bits, wide)
+
+
+def fits(e: tuple, ports: dict[str, Port], what: str, context: int = 0) -> None:
+    """Refuses an operand that SystemVerilog would cut, although its upper bits matter."""
+    bits = max(context, width(e, ports))
+    low, high = bounds(e, ports, bits)
+    if bits < 32 and (low < 0 or high >= 2 ** bits):  # a count has 32 bits, and is rarely less than what is taken from it
+        raise RuleError(f"{what} can be from {low} to {high}, which doesn't fit in the {bits} bit{'s' * (bits > 1)} "
+                        "that SystemVerilog uses there")
 
 
 def signs_of(e: tuple) -> set[bool]:
@@ -320,15 +334,52 @@ def bounds(e: tuple, ports: dict[str, Port], context: int) -> tuple[int, int]:
         return low << e[2][1], high << e[2][1]
     if kind == "port" and ports[e[1]].kind == "count":
         return 0, 2 ** 31 - 1  # it is written as a word of 32 bits, but no test gets that far
-    return 0, 2 ** (context if kind in ("~", "<<") else width(e, ports)) - 1
+    if kind in ("&", "|", "^"):  # an operand may have a carry or a sign, and the comparison sees both
+        parts = [bounds(part, ports, context) for part in e[1:]]
+        if kind == "&" and any(low >= 0 for low, _ in parts):
+            return 0, min(high for low, high in parts if low >= 0)
+        most = 2 ** max(max(high, -1 - low).bit_length() for low, high in parts)
+        return -most if any(low < 0 for low, _ in parts) else 0, most - 1
+    if kind == ">>" and e[2][0] == "number":
+        low, high = bounds(e[1], ports, context)
+        return (low >> e[2][1], high >> e[2][1]) if low >= 0 else (0, 2 ** context - 1)
+    if kind == "~" and is_signed(e):
+        low, high = bounds(e[1], ports, context)
+        return -1 - high, -1 - low
+    return 0, 2 ** (context if kind in ("~", "<<", ">>") else width(e, ports)) - 1
+
+
+def names_in(e) -> set[str]:
+    """The ports, counts and lists that an expression uses."""
+    own = {e[1]} if e[0] in ("port", "item") else set()
+    return own.union(*(names_in(part) for part in e[1:] if isinstance(part, tuple)))
+
+
+def check_output(name: str, e: tuple, bits: int) -> None:
+    """Refuses a number that the output can't show. Its lowest bits alone could match by accident."""
+    value = e[1] if e[0] == "number" else -e[1][1] if e[0] == "-" and len(e) == 2 and e[1][0] == "number" else 0
+    if not -2 ** (bits - 1) <= value < 2 ** bits:
+        raise RuleError(f"{name} has {bits} bit{'s' * (bits > 1)} and can't be {value}")
+
+
+def check_keys(data: dict, known: str, what: str) -> None:
+    """Refuses a key that means nothing, because it is probably a slip that would go unnoticed."""
+    unknown = sorted(data.keys() - set(known.split()))
+    if unknown:
+        raise RuleError(f"{what} can't have {', '.join(map(repr, unknown))}. It can have {', '.join(known.split())}")
+
+
+def in_cell(text: str) -> str:
+    """A text for a cell of a Markdown table, in which a line break or a | would start another cell."""
+    return " ".join(text.split()).replace("|", "\\|")
 
 
 class Contract:
-    """A module's ports and its rules."""
+    """A module's ports and its rules. Those of a table come row by row, and once more for each other mode of its outputs."""
 
-    def __init__(self, name: str, inputs: list[Port], outputs: list[Port], rules: list[dict]):
+    def __init__(self, name: str, inputs: list[Port], outputs: list[Port], rules: list[dict], rows: int = 0):
         check_size(name, inputs)
-        self.name, self.inputs, self.outputs, self.rules = name, inputs, outputs, []
+        self.name, self.inputs, self.outputs, self.rules, self.rows = name, inputs, outputs, [], rows
         self.ports = {port.name: port for port in inputs}
         for number, rule in enumerate(rules, 1):
             try:
@@ -341,6 +392,7 @@ class Contract:
     def _rule(self, rule: dict) -> Rule:
         if not isinstance(rule, dict) or not isinstance(rule.get("then"), dict) or "when" not in rule:
             raise RuleError('a rule needs a "when" and a "then"')
+        check_keys(rule, "when then", "a rule")
         names = [port.name for port in self.outputs]
         if set(rule["then"]) != set(names):
             raise RuleError(f'"then" has to give every output once: {", ".join(names)}')
@@ -349,8 +401,26 @@ class Contract:
         check(when, self.ports)
         for port in self.outputs:
             check(then[port.name], self.ports, port.bits)
+            check_output(port.name, then[port.name], port.bits)
         text = f"when {rule['when']}: " + ", ".join(f"{name} = {rule['then'][name]}" for name in names)
         return Rule(when, then, text)
+
+    def unused(self) -> list[str]:
+        """The inputs that no rule mentions."""
+        used = set().union(*(names_in(e) for rule in self.rules for e in (rule.when, *rule.then.values())))
+        return [port.name for port in self.inputs if port.name not in used]
+
+    def idle(self) -> list[int]:
+        """The numbers of the rules that no input meets, or of the rows for a table. They may be misread."""
+        left = {}
+        for number, rule in enumerate(self.rules):
+            left.setdefault(number % (self.rows or len(self.rules)) + 1, []).append(rule)
+        for values in self.cases():
+            left = {number: rules for number, rules in left.items()
+                    if not any(evaluate(rule.when, values, self.ports) for rule in rules)}
+            if not left:
+                break
+        return list(left)
 
     def input_bits(self) -> int:
         return sum(port.bits for port in self.inputs)

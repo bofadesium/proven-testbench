@@ -46,7 +46,7 @@ The digits have to keep the entry that was read last, but when the memory gets f
 ```
 $ python3 agent.py designs/lab9Queue/lab9Queue.sv designs/lab9Queue/fixed.sv --contract designs/lab9Queue/contract.json
 ...
-lab9Queue.sv: 1,273 of 2,000 random sequences fail. This is the shortest one that was found:
+lab9Queue.sv: 1,288 of 2,000 random sequences fail. This is the shortest one that was found:
 step  write  press  data_in  data_out  full  empty
    1      1      1        1         -     0      1
    2      1      1        0         -     0      0
@@ -124,13 +124,15 @@ parameters. Afterwards `out/NAME` has the contract, a testbench, what was proven
 python3 agent.py CIRCUIT.sv --table TABLE.png
 ```
 
-It shows the table that it read and asks for your approval. A question mark follows a cell that wasn't always read in the same
-way, and the number of a row that couldn't be compared with the picture. The lines below the table say what was read there. If a
-cell is wrong, say no, correct `out/NAME/contract.json`, and pass that file with `--contract`.
+It shows the table that it read and asks for your approval. Below each heading is what the column stands for, such as `sel[1:0]`,
+whose highest bit comes first. A question mark follows a cell that wasn't always read in the same way, and the number of a row
+that couldn't be compared with the picture. The lines below the table say what was read there. They also name what is missing: a
+line or a column of the picture that isn't in the table, an input that the table doesn't mention, and a row that no input meets.
+If something is wrong, say no, correct `out/NAME/contract.json`, and pass that file with `--contract`.
 
-The agent tries every input in two different orders, and with undefined values as 0 and as 1. So a circuit fails if an output that
-the contract gives is undefined, or if a latch holds an old value that shows. The agent also warns about a latch or a register
-that the test doesn't notice.
+The agent tries every input in two different orders, and with up to 8 input bits also every input after every other one. Undefined
+values are 0, then 1, then random in 16 runs. So a circuit fails if an output that the contract gives is undefined, or if a latch
+holds an old value that shows. The agent also warns about a latch, a register or a loop that the test doesn't notice.
 
 The circuit can have at most 20 input bits. Comments beside the ports help Nemotron match them with the picture. It never
 sees the rest of the circuit.
@@ -161,8 +163,28 @@ Write the contract yourself, as a JSON file. This one is for the queue:
 - If a clocked block sets a register with `=` and another one reads it, a simulation can differ from the hardware. The agent
   names the lines, and tests the circuit as Yosys builds it.
 
+- An output can't be compared with itself, a number has to fit its output, and an unknown key is an error.
+- A warning names each rule that never applied in the random test. A circuit that never answers keeps every promise about its
+  answers, and a proof would accept it too. Another warning says if an output is too narrow for what it has to count.
+
 The circuit needs one clock and a reset. If it has something that the agent can't translate for the proof, the agent says so
 and runs only the random test.
+
+### What a pass means
+
+- **The hardware counts too.** The agent tests the source and also the netlist that Yosys builds from it. So a circuit fails if
+  it is right only in a simulator, for example because of an `` `ifdef ``. It also fails if nothing drives an output, or if two
+  parts drive the same wire. A warning says if Yosys can't build the circuit, if the circuit uses something that only a
+  simulator has, such as `$random`, or if it has other code for a macro that the test didn't set.
+- **Every version needs the same ports.** A version with a wider, narrower, missing or additional port isn't tested, and doesn't
+  count as passed. A copied table's `contract.json` also lists the `ports` that it was approved for. You can add
+  `"ports": {"a": 4, "y": 1}` to a contract of your own, with the number of bits of each port.
+- **A contract says what it shows.** The agent refuses one that it could only guess at. Examples are a column without a signal
+  or a condition, a number that doesn't fit, a misspelled key, and `01` with the meaning `2'b10`.
+- **For scripts:** the exit status is 0 only if every circuit passed, and was proven unless you used `--unproven`.
+- **What can still get past the random test:** a bug that needs a rare word or a long wait. Only the proof covers that.
+
+`test_tricks.py` has the wrong circuits and contracts that used to get a pass.
 
 ## Results
 
@@ -270,7 +292,8 @@ output on inputs that tell the formulas apart, and takes the formula that fits.
 - For a small table, the agent can also work the contract out for every input, and it checks the proven key against that.
   The proof matters most for circuits with memory, because no test can try every sequence of inputs.
 - The proof for a circuit with memory is about a translation of it, which Yosys and `netlist.py` make. Before each proof,
-  AnTT works out the translated circuit on a simulated run of 40 steps, and it has to do the same as in Verilator.
+  AnTT works out the translated circuit on two simulated runs of 40 steps, and it has to do the same as in Verilator. If they
+  can't be compared, the verdict says so. A mistake in the translation that only shows for a rare word could get past that.
 - That proof starts from any values in the registers. It covers one reset, and any inputs after it.
 - AnTT is a research preview.
 - The tables in `designs/` are drawings by `draw_tables.py`. They are not copies of a manufacturer's page.
@@ -293,4 +316,5 @@ output on inputs that tell the formulas apart, and takes the formula that fits.
 | `designs/` | The circuits with their contracts, proven models or facts, and bugs |
 | `board/de2_115/`, `designs/lab9ALU/board/` | The decoder and the ALU on a DE2-115 board, each beside its answer key |
 
-`python3 -m unittest` runs the tests without calling a model. `test_boards.py` goes through every switch setting of the two boards.
+`python3 -m unittest` runs the tests without calling a model. `test_tricks.py` has those that try to fool the agent, and
+`test_boards.py` goes through every switch setting of the two boards.

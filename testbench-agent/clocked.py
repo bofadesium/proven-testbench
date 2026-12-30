@@ -3,14 +3,19 @@
 An output may depend on the past. So a contract can count the edges at which something happened, and list a word at each
 of them. A queue of eight words, for example, is full when it has taken in eight words more than it has given out.
 """
+import random
+
 from clauses import Clauses, spelled
-from rules import Port, Rule, RuleError, check, parse, read_ports
+from rules import Port, Rule, RuleError, check, check_keys, check_output, evaluate, in_cell, names_in, parse, read_ports
+
+SAMPLES = 1000  # random moments on which a rule is tried that compares an output with itself
 
 
 class ClockedContract:
     """A module's ports, the counts and lists of its past, and the rules about its outputs."""
 
     def __init__(self, source: str, data: dict):
+        check_keys(data, "clock reset clocks_per_step pulses counts lists rules ports", "the contract")
         self.name, inputs, self.outputs = read_ports(source)
         self.clock, reset = data["clock"], str(data.get("reset", "")).replace(" ", "")
         self.reset = (reset.lstrip("!"), int(not reset.startswith("!")))  # the port, and its value during a reset
@@ -19,6 +24,8 @@ class ClockedContract:
                 raise RuleError(f"the clock and the reset have to be inputs of one bit, and {name!r} isn't one")
         self.inputs = [port for port in inputs if port.name not in (self.clock, self.reset[0])]
         self.clocks, self.pulses = data.get("clocks_per_step", 1), data.get("pulses", [])
+        if type(self.clocks) is not int or self.clocks < 1:
+            raise RuleError(f'"clocks_per_step" has to be a number from 1 on, not {self.clocks!r}')
         if not set(self.pulses) <= {port.name for port in self.inputs if port.bits == 1}:
             raise RuleError("the pulses have to be inputs of one bit")
         self.moment = "step" if self.clocks > 1 else "clock edge"
@@ -29,6 +36,7 @@ class ClockedContract:
             self.counts[name] = (self._read(when, moment), when)
             self._name(Port(name, 32, "count"))
         for name, entry in data.get("lists", {}).items():
+            check_keys(entry, "at word", f"the list {name}")
             if entry["at"] not in self.counts:
                 raise RuleError(f"the list {name} needs a count at whose edges it takes a word")
             if entry["word"] not in moment:
@@ -58,10 +66,30 @@ class ClockedContract:
         names = [port.name for port in self.outputs]
         if not rule.get("then") or not set(rule["then"]) <= set(names):
             raise RuleError(f'"then" has to be about outputs: {", ".join(names)}')
+        check_keys(rule, "when then", "a rule")
         when = self._read(rule.get("when", "1"), {name: port for name, port in self.ports.items() if port.kind != "list"})
         then = {name: self._read(e, self.ports, self.ports[name].bits) for name, e in rule["then"].items()}
+        for name, e in then.items():
+            check_output(name, e, self.ports[name].bits)
+            if self._says_nothing(name, e):
+                raise RuleError(f"it compares {name} with itself, so every circuit would pass")
         condition = f"when {rule['when']}: " if "when" in rule else ""
         return Rule(when, then, condition + ", ".join(f"{name} = {e}" for name, e in rule["then"].items()))
+
+    def _says_nothing(self, name: str, e: tuple) -> bool:
+        """Whether the value of an output is always the output itself, as in "y": "y | 0"."""
+        if name not in names_in(e) or any(self.ports[one].kind == "list" for one in names_in(e)):
+            return False
+        chosen, bits = random.Random(1), self.ports[name].bits
+        moments = ({one: chosen.randrange(2 ** self.ports[one].bits) for one in names_in(e)} for _ in range(SAMPLES))
+        return all(evaluate(e, moment, self.ports, bits) % 2 ** bits == moment[name] for moment in moments)
+
+    def unused(self) -> list[str]:
+        """The inputs that the contract doesn't mention."""
+        used = {word for _, word in self.lists.values()}.union(
+            *(names_in(when) for when, _ in self.counts.values()),
+            *(names_in(e) for rule in self.rules for e in (rule.when, *rule.then.values())))
+        return [port.name for port in self.inputs if port.name not in used]
 
     def timing(self) -> str:
         """What a step is, if it is more than one clock edge."""
@@ -82,7 +110,7 @@ class ClockedContract:
             cases = [f"`{rule['then'][port.name]}`" + (f" when `{rule['when']}`" if "when" in rule else "") for rule in rules]
             if all("when" in rule for rule in rules):
                 cases.append("otherwise anything")
-            lines.append(f"| `{port.name}` | {', '.join(cases)} |")
+            lines.append(f"| `{port.name}` | {in_cell(', '.join(cases))} |")
         lines.append("")
         for name, (_, when) in self.counts.items():
             lines.append(f"- `{name}` counts the {'steps' if self.clocks > 1 else 'edges'} so far at which `{when}`.")
@@ -125,7 +153,7 @@ class Moments(Clauses):
         parts = [text for e in rule.then.values() for text in self.inside(e)]
         parts += [self.output(self.ports[name], e) for name, e in rule.then.items()]
         then = " × ".join(dict.fromkeys(parts))
-        return then if rule.when[0] == "number" else f"({self.holds(rule.when)} → {then})"
+        return then if rule.when[0] == "number" and rule.when[1] else f"({self.holds(rule.when)} → {then})"
 
     def module(self) -> str:
         """The contract in AnTT, without the lines that bring in the library."""

@@ -15,9 +15,8 @@ import sys
 from pathlib import Path
 
 import antt
-from agent import load_contract, renamed
+from agent import load_contract, renamed, test_all_inputs
 from sequences import Tester, table
-from simulate import simulate
 from token_factory import Reply
 from write_model import complaints, write_model
 
@@ -70,7 +69,7 @@ def from_table(folder: Path, name: str, circuits: list[Path]) -> None:
         print("The proof checker isn't installed, so Nemotron's model is NOT checked here. ./get_antt.sh gets it.\n"
               "Verilator, now, with an unproven key that comes straight from the table:")
     for path in circuits:
-        print(f"{path.name}: {simulate(name, contract.inputs, contract.outputs, renamed(path, name), key)}")
+        test_all_inputs(contract, path, key)
 
 
 def alu() -> None:

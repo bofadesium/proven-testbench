@@ -2,10 +2,10 @@
 import random
 import re
 from collections import Counter
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, replace
 
-from rules import Contract, Port, RuleError, evaluate, parse, width
+from rules import Contract, Port, RuleError, evaluate, in_cell, names_in, parse, width
 
 DONT_CARE = "x"
 MOST_SAMPLES = 4096  # inputs on which two expressions are compared
@@ -46,12 +46,19 @@ class MissingMeanings(RuleError):
 
 class Table:
     def __init__(self, name: str, inputs: list[Port], outputs: list[Port], columns: list[Column],
-                 rows: list[list[Cell]]):
-        self.name, self.inputs, self.outputs, self.columns = name, inputs, outputs, columns
+                 rows: list[list[Cell]], notes: Iterable[str] = ()):
+        self.name, self.inputs, self.outputs, self.columns = name, inputs, outputs, list(columns)
+        self.notes = dict.fromkeys(notes)  # where the table differs from what was said about it, each once and in order
         self.ports = {port.name: port for port in inputs}
         everything = {port.name: port for port in [*inputs, *outputs]}
         self.places = [self._place(column, everything) for column in columns]  # (port, high, low), or None
-        self.modes = list(dict.fromkeys(column.when for column, place in zip(columns, self.places)
+        for number, (column, place) in enumerate(zip(columns, self.places)):
+            if column.when and not (place and place[0] in outputs):
+                self.notes[f"Column {column.heading!r} isn't for an output, so its \"when\" is ignored: {column.when}."] = None
+                self.columns[number] = replace(column, when=None)
+            elif column.when and not names_in(parse(column.when, self.ports)):
+                raise RuleError(f"column {column.heading!r} is for when {column.when}, which says nothing about the inputs")
+        self.modes = list(dict.fromkeys(column.when for column, place in zip(self.columns, self.places)
                                         if place and place[0] in outputs))  # most tables have only one, which is None
         for mode in self.modes:
             for port in outputs:
@@ -61,19 +68,21 @@ class Table:
                 if bits != list(range(port.bits)):
                     raise RuleError(f"the columns have to give every bit of {port.name} once"
                                     f"{f' when {mode}' if mode else ''}, but they give {bits}")
-        for number, row in enumerate(rows, 1):
-            if len(row) != len(columns):
-                raise RuleError(f"row {number} has {len(row)} cells, and there are {len(columns)} columns")
         if not rows:
             raise RuleError("the table has no rows")
-        self.rows = [[self._level(cell, place) for cell, place in zip(row, self.places)] for row in rows]
+        self.rows = [[self._level(*one) for one in zip(row, columns, self.places)] for row in rows]
 
-    @staticmethod
-    def _level(cell: Cell, place: tuple | None) -> Cell:
+    def _level(self, cell: Cell, column: Column, place: tuple | None) -> Cell:
         """Binary digits in a column of as many bits are a level, whatever else was said about them."""
-        if not place or not re.fullmatch(f"[01]{{{place[1] - place[2] + 1}}}", cell.text):
+        if not is_level(cell.text, place):
             return cell
-        return Cell(cell.text, cell.text if len(cell.text) == 1 else f"{len(cell.text)}'b{cell.text}")
+        level = Cell(cell.text, cell.text if len(cell.text) == 1 else f"{len(cell.text)}'b{cell.text}")
+        if cell.meaning == DONT_CARE or cell.meaning != cell.text and is_expression(cell.meaning, self.inputs) \
+                and self._constant(cell.meaning) != int(cell.text, 2):
+            order = ", with the highest bit first" if len(cell.text) > 1 else ""
+            self.notes[f"{cell.text} in column {column.heading!r} is the level {in_words(level.meaning)}{order}, "
+                       f"and not {in_words(cell.meaning)}."] = None
+        return level
 
     @staticmethod
     def _place(column: Column, everything: dict[str, Port]) -> tuple | None:
@@ -97,15 +106,31 @@ class Table:
             columns = [Column(str(column["heading"]), port_names(column["signal"], ports),
                               port_names(column.get("when"), ports)) for column in data["columns"]]
             usual = {str(text): meaning for text, meaning in data["meanings"].items()}
+            for cell in (cell for row in data["rows"] for cell in row if isinstance(cell, dict) and len(cell) != 1):
+                raise RuleError(f"a cell has one text, and not {len(cell)}: {cell}")
             cells = [[next(iter(cell.items())) if isinstance(cell, dict) else (str(cell), usual.get(str(cell)))
                       for cell in row] for row in data["rows"]]
-            rows = [[Cell(text, port_names(meaning, ports)) for text, meaning in row] for row in cells]
-        except (KeyError, TypeError, AttributeError, StopIteration) as error:
+            for number, row in enumerate(cells, 1):
+                if len(row) != len(columns):
+                    raise RuleError(f"row {number} has {len(row)} cells, and there are {len(columns)} columns")
+            rows = [[Cell(text, meant(meaning, column, inputs, ports)) for (text, meaning), column in zip(row, columns)]
+                    for row in cells]
+        except (KeyError, TypeError, AttributeError) as error:
             raise RuleError(f'the answer needs "columns", "rows" and "meanings" as in the example: {error!r}') from error
-        names = [number for number, column in enumerate(columns) if column.signal is None and not any(
-            is_expression(row[number].meaning, inputs) for row in rows if number < len(row))]
+        names, notes = [], []
+        for number, column in enumerate(columns):
+            if column.signal is not None:
+                continue
+            said = [row[number].meaning for row in rows if row[number].meaning != DONT_CARE]
+            found = [names_in(parse(meaning, ports)) for meaning in said if is_expression(meaning, inputs)]
+            if not found:
+                names.append(number)
+                notes.append(f"Column {column.heading!r} is left out, because no cell in it is a condition over the inputs.")
+            elif len(found) == len(said) and not any(found):
+                raise RuleError(f"column {column.heading!r} has null as its signal, but its cells are levels and not conditions. "
+                                "Give the input that it stands for, or leave out a column that only names or numbers the rows")
         table = cls(name, inputs, outputs, [column for number, column in enumerate(columns) if number not in names],
-                    [[cell for number, cell in enumerate(row) if number not in names] for row in rows])
+                    [[cell for number, cell in enumerate(row) if number not in names] for row in rows], notes)
         missing = [cell.text for row in table.rows for cell in row if cell.meaning is None]
         if not missing and table.contract().problem():  # perhaps because a column was wrongly taken for names
             missing = [row[number].text for row in rows for number in names if row[number].meaning is None]
@@ -135,7 +160,7 @@ class Table:
     def changed(self, cells: dict[tuple[int, int], Cell]) -> "Table":
         """The table with other cells in some places, given as (row, column)."""
         return Table(self.name, self.inputs, self.outputs, self.columns, [
-            [cells.get((r, c), cell) for c, cell in enumerate(row)] for r, row in enumerate(self.rows)])
+            [cells.get((r, c), cell) for c, cell in enumerate(row)] for r, row in enumerate(self.rows)], self.notes)
 
     # --- To rules ----------------------------------------------------------------------------------------
 
@@ -169,7 +194,7 @@ class Table:
         return Contract(self.name, self.inputs, self.outputs, [
             {"when": self._when(number, row, mode), "then": {port.name: self._then(number, row, mode, port)
                                                              for port in self.outputs}}
-            for mode in self.modes for number, row in enumerate(self.rows, 1)])
+            for mode in self.modes for number, row in enumerate(self.rows, 1)], len(self.rows))
 
     def _constant(self, meaning: str) -> int | None:
         e = parse(meaning, self.ports)
@@ -194,8 +219,7 @@ class Table:
         for port, bits in levels.items():
             for high, low in runs(bits):
                 value = "".join(str(bits[bit]) for bit in range(high, low - 1, -1))
-                whole = high - low + 1 == port.bits
-                name = port.name if whole else f"{port.name}[{high}]" if high == low else f"{port.name}[{high}:{low}]"
+                name = port.name if high - low + 1 == port.bits else bits_of(port, high, low)
                 conditions.append(f"{name} == {value}" if len(value) == 1 else f"{name} == {len(value)}'b{value}")
         return " && ".join(f"({one})" if "||" in one else one for one in conditions) or "1"
 
@@ -208,12 +232,12 @@ class Table:
             if meaning == DONT_CARE:
                 raise RuleError(f"row {number}, column {column.heading!r}: an output can't be don't care")
             values.append((high - low + 1, self._constant(meaning), meaning))
+        for bits, value, meaning in values:
+            if value is not None and value >= 2 ** bits:
+                raise RuleError(f"row {number}: {meaning} doesn't fit in {bits} bits of {port.name}")
         if len(values) == 1 and values[0][1] is None:
             return values[0][2]
         if all(value is not None for _, value, _ in values):
-            for bits, value, meaning in values:
-                if value >= 2 ** bits:
-                    raise RuleError(f"row {number}: {meaning} doesn't fit in {bits} bits of {port.name}")
             text = "".join(f"{value:0{bits}b}" for bits, value, _ in values)
             return text if port.bits == 1 else f"{port.bits}'b{text}"
         for bits, value, meaning in values:
@@ -229,23 +253,72 @@ class Table:
         A question mark follows a cell that was read in different ways, and the number of a row that couldn't be compared.
         """
         unsure = {(doubt.row, doubt.column) for doubt in doubts}
-        lines = ["| Row | " + " | ".join(column.heading for column in self.columns) + " |",
+        lines = ["| Row | " + " | ".join(in_cell(column.heading) for column in self.columns) + " |",
                  "|---" * (len(self.columns) + 1) + "|",
-                 "| | " + " | ".join((f"`{column.signal}`" if column.signal else "")
-                                     + (f" when `{column.when}`" if column.when else "") for column in self.columns) + " |"]
+                 "| | " + " | ".join((f"`{bits_of(*place)}`" if place else "")
+                                     + (f" when `{in_cell(column.when)}`" if column.when else "")
+                                     for column, place in zip(self.columns, self.places)) + " |"]
         for r, row in enumerate(self.rows):
             number = f"**{r + 1}** ?" if r in unread else r + 1
-            lines.append(f"| {number} | " + " | ".join(f"**{cell.text}** ?" if (r, c) in unsure else cell.text
+            lines.append(f"| {number} | " + " | ".join(f"**{in_cell(cell.text)}** ?" if (r, c) in unsure else in_cell(cell.text)
                                                        for c, cell in enumerate(row)) + " |")
-        lines += ["", "What the cells mean:"]
-        for text, meanings in self.meanings().items():
-            if set(meanings) <= {text, f"{len(text)}'b{text}"}:
-                continue
-            shown = [("don't care" if meaning == DONT_CARE else f"`{meaning}`")
-                     + (f" in row {', '.join(map(str, rows))}" if len(meanings) > 1 else "")
-                     for meaning, rows in meanings.items()]
-            lines.append(f"- {text} is {', and '.join(shown)}")
-        return "\n".join(lines)
+        return "\n".join([*lines, "", "What the cells mean:", *self._legend()])
+
+    def _legend(self) -> list[str]:
+        """What the texts mean, apart from levels, which speak for themselves."""
+        headings, found, lines = [column.heading for column in self.columns], {}, []
+        names = [heading if headings.count(heading) == 1 else f"column {c}" for c, heading in enumerate(headings, 1)]
+        for r, row in enumerate(self.rows, 1):
+            for cell, name, place in zip(row, names, self.places):
+                found.setdefault(cell.text, {}).setdefault(self._said(cell, place), {}).setdefault(r, []).append(name)
+        for text, ways in found.items():
+            parts = []
+            for said, rows in ways.items():
+                where = []
+                for r, columns in rows.items():
+                    others = [len(other[r]) for one, other in ways.items() if one != said and r in other]
+                    where.append(f"{r} ({' and '.join(columns)})" if others and len(columns) <= max(others) else f"{r}")
+                if said:
+                    parts.append(said + (f" in row {', '.join(where)}" if len(ways) > 1 else ""))
+            if parts:
+                lines.append(f"- {' '.join(text.split())} is {', and '.join(parts)}")
+        return lines
+
+    def _said(self, cell: Cell, place: tuple | None) -> str | None:
+        """A cell's meaning in words. Digits don't say how many bits they stand for, so this shows the bits, as in 10 for 4'b1010."""
+        if is_level(cell.text, place):
+            return None
+        value = self._constant(cell.meaning) if place and cell.text.isdigit() and cell.meaning != DONT_CARE else None
+        if value is None:
+            return in_words(cell.meaning)
+        bits = place[1] - place[2] + 1
+        return f"`{bits}'b{value:0{bits}b}`"
+
+
+def is_level(text: str, place: tuple | None) -> bool:
+    """Whether a text has one binary digit for every bit that its column stands for."""
+    return bool(place) and bool(re.fullmatch(f"[01]{{{place[1] - place[2] + 1}}}", text))
+
+
+def bits_of(port: Port, high: int, low: int) -> str:
+    """How SystemVerilog names bits of a port. It shows which one comes first."""
+    return port.name if port.bits == 1 else f"{port.name}[{high}]" if high == low else f"{port.name}[{high}:{low}]"
+
+
+def in_words(meaning: str) -> str:
+    return "don't care" if meaning == DONT_CARE else f"`{meaning}`"
+
+
+def meant(meaning, column: Column, inputs: list[Port], ports: dict[str, Port]) -> str | None:
+    """The meaning of a cell, with the ports as the module writes them. An x is don't care, but not for an output, where it
+    can only be an input with that name."""
+    meaning = port_names(meaning, ports)
+    if meaning is None or meaning.strip().lower() != DONT_CARE:
+        return meaning
+    outputs = ports.keys() - {port.name for port in inputs}
+    if column.signal and re.match(r"\w*", column.signal)[0] in outputs and is_expression(meaning, inputs):
+        return f"({meaning.strip()})"
+    return DONT_CARE
 
 
 def port_names(text, ports: dict[str, Port]) -> str | None:
@@ -329,4 +402,5 @@ def merge(tables: list[Table]) -> tuple[Table, list[Doubt], int]:
             if len(ranked) > 1:
                 doubts.append(Doubt(r, c, tuple((cells[0].text, cells[0].meaning, len(cells)) for cells in ranked)))
         rows.append(row)
-    return Table(first.name, first.inputs, first.outputs, first.columns, rows), doubts, len(tables)
+    notes = [note for table in tables for note in table.notes]
+    return Table(first.name, first.inputs, first.outputs, first.columns, rows, notes), doubts, len(tables)
