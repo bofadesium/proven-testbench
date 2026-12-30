@@ -22,6 +22,9 @@ To load it, follow the steps for the [decoder](../../../board/de2_115/README.md#
 
 1. Put SW17, SW12 and SW0 up and all other switches down. The original ALU works out 0 - 1. The displays show 0, 1 and -1,
    which is right, but its overflow light LEDR6 is on. LEDR17 and LEDR16 are on too.
+
+   ![The original ALU on the board at 0 - 1. The digits show 0, 1 and -1. The ALU has its overflow light on, and its answer key has it off](on_board.jpg)
+
 2. Put SW11 up as well, for -32 - 1. The displays show 32, 1 and 31. The true answer is -33, which doesn't fit in 6 bits,
    and now the original leaves the overflow light off.
 3. Put SW17 down. The corrected ALU turns the overflow light on, as the key says, and LEDG8 replaces LEDR16.

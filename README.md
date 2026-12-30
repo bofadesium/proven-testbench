@@ -15,6 +15,10 @@ It finds two real bugs in a calculator that was made for an FPGA board:
 - **The digits jump to the newest entry when the memory gets full.** The agent found this one. It isn't among the problems that
   the earlier project lists.
 
+This is the first bug on a real board, from a video:
+
+![The original ALU on the board at 0 - 1. The digits show 0, 1 and -1. The ALU has its overflow light on, and its answer key has it off](testbench-agent/designs/lab9ALU/board/on_board.jpg)
+
 The corrected ALU matches its proven answer key on every input. The corrected memory is proven right for every sequence of inputs.
 
 ## How it works
@@ -134,6 +138,11 @@ The proven answer keys found all 49 bugs in seven circuits, the ALU's own one an
 
 **Three demonstrations run on a real DE2-115 board.** For all 66,688 settings of the switches, its lights and digits were the same
 as in the simulation. [They were set and read over the USB cable](testbench-agent/board/usb_check/README.md).
+
+These pictures are from the video too. A program plants 14 faults in the FPGA's memory, one after the other, and two tests look for
+them. A red light means that the test found the fault, and a green one that it didn't:
+
+![Fourteen faults planted on the board, one after the other. MATS+ finds 9 of them, and the test that Nemotron designed finds all 14](march-test/board/on_board.gif)
 
 **Nemotron may write down what it expects instead of what is on the page.** We changed 8 cells in a screenshot of the table in
 TI's [SN74HC138 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc138.pdf). Of 35 copies of that whole table, only 5 were
