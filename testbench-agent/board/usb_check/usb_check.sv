@@ -6,16 +6,19 @@ module usb_check (
     input  logic        CLOCK_50,
     input  logic [17:0] SW,
     output logic [17:0] LEDR,
-    output logic [8:0]  LEDG,
-    output logic [6:0]  HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, HEX6, HEX7
+`ifndef NO_DIGITS  // a port without a pin in the project would land on any pin, which may belong to another chip
+    output logic [6:0]  HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, HEX6, HEX7,
+`endif
+    output logic [8:0]  LEDG
 );
     logic        remote;
     logic [17:0] written, switches;
     assign switches = remote ? written : SW;
 
 `ifdef NO_DIGITS
-    `BOARD board (.CLOCK_50(CLOCK_50), .SW(switches), .LEDR(LEDR), .LEDG(LEDG));
+    logic [6:0] HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, HEX6, HEX7;
     assign {HEX7, HEX6, HEX5, HEX4, HEX3, HEX2, HEX1, HEX0} = '1;
+    `BOARD board (.CLOCK_50(CLOCK_50), .SW(switches), .LEDR(LEDR), .LEDG(LEDG));
 `else
     `BOARD board (
         .CLOCK_50(CLOCK_50), .SW(switches), .LEDR(LEDR), .LEDG(LEDG), .HEX0(HEX0), .HEX1(HEX1), .HEX2(HEX2), .HEX3(HEX3),

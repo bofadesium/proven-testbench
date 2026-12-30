@@ -14,8 +14,7 @@ module usb_check_tb;
     logic        CLOCK_50 = 1'b0;
     logic [17:0] SW = '0;
     always #1 CLOCK_50 = !CLOCK_50;
-    usb_check dut (.CLOCK_50(CLOCK_50), .SW(SW), .LEDR(), .LEDG(), .HEX0(), .HEX1(), .HEX2(), .HEX3(), .HEX4(), .HEX5(),
-                   .HEX6(), .HEX7());
+    usb_check dut (.CLOCK_50(CLOCK_50), .SW(SW));
 
     string       settings, results;
     int          from, to, milliseconds, clocks;

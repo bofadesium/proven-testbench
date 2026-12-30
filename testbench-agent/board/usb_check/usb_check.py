@@ -8,10 +8,12 @@ source runs in Verilator. Both have to show the same for every setting.
 """
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -64,9 +66,7 @@ def prepare(name: str, folder: Path) -> str:
     if (folder / "project.txt").stat().st_mtime > mtime(folder / "usb_check.qsf"):  # Quartus adds lines to this one
         put("usb_check.qsf", text)
     put("usb_check.qpf", 'PROJECT_REVISION = "usb_check"\n')
-    put("usb_check.sdc", project.with_suffix(".sdc").read_text() + (
-        "create_clock -name altera_reserved_tck -period 100.000 [get_ports altera_reserved_tck]\n"
-        "set_clock_groups -asynchronous -group altera_reserved_tck\n"))
+    put("usb_check.sdc", project.with_suffix(".sdc").read_text())
     put("settings.txt", "".join(
         f"{value:05x} {0 if clocks < 5000 else clocks // 50_000 + 2} {clocks}\n" for value, clocks in settings(name)))
     return " ".join(f"+define+{macro}" for macro in macros)
@@ -88,7 +88,21 @@ def simulated(folder: Path, defines: str) -> Path:
     sources = sorted(file.name for file in folder.glob("*.sv"))
     run([command, "--binary", "-Wno-fatal", "-Wno-lint", "-O3", "-CFLAGS", "-std=c++20", "--Mdir", "simulation", "--top-module",
          "usb_check_tb", *defines.split(), *sources], folder, env=environment)
-    run(["simulation/Vusb_check_tb", "+settings=settings.txt", "+results=simulated.txt"], folder)
+
+    lines = (folder / "settings.txt").read_text().splitlines()
+    parts = min(os.cpu_count() or 1, len(lines))
+    longest = max(int(line.split()[2]) for line in lines)
+
+    def part(number: int) -> str:
+        first, *rest = lines[number * len(lines) // parts:(number + 1) * len(lines) // parts]
+        first = f"{first.rsplit(' ', 1)[0]} {longest}"  # each part starts with the board as after loading
+        (folder / f"simulation/settings{number}.txt").write_text("\n".join([first, *rest]) + "\n")
+        run(["simulation/Vusb_check_tb", f"+settings=simulation/settings{number}.txt", f"+results=simulation/results{number}.txt"],
+            folder)
+        return (folder / f"simulation/results{number}.txt").read_text()
+
+    with ThreadPoolExecutor(parts) as pool:
+        (folder / "simulated.txt").write_text("".join(pool.map(part, range(parts))))
     return folder / "simulated.txt"
 
 
@@ -96,6 +110,8 @@ def build(folder: Path, quartus: Path) -> None:
     newest = max(mtime(file) for kind in ("*.sv", "*.key", "*.hex", "*.sdc", "project.txt") for file in folder.glob(kind))
     if mtime(folder / "output_files/usb_check.sof") < newest:
         run([quartus / "quartus_sh", "--flow", "compile", "usb_check"], folder)
+    if "(169085)" in (folder / "output_files/usb_check.fit.rpt").read_text(errors="replace"):
+        raise SystemExit("Quartus put ports on pins of its own choice, which may belong to other chips. Don't load this.")
 
 
 def measured(folder: Path, quartus: Path) -> Path:
