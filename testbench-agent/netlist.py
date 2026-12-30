@@ -312,7 +312,9 @@ class Circuit:
             if text:
                 parts.append(text)
             at = end
-        return f"({' + '.join(parts)})" if len(parts) > 1 or parts and " " in parts[0] and parts[0][0] != "(" else "".join(parts) or "0"
+        if len(parts) == 1 and (" " not in parts[0] or parts[0][0] + parts[0][-1] == "()"):
+            return parts[0]
+        return f"({' + '.join(parts)})" if parts else "0"
 
     def _slice(self, signal: str, low: int, high: int) -> str:
         width, text = self.signals[signal]
@@ -350,8 +352,10 @@ class Circuit:
         kind, ends, width = cell["type"], cell["connections"], len(cell["connections"]["Y"])
         limit = 2 ** width
         if kind == "$mux":
-            show = self.word if width > 1 else self.flag
-            return f"if {self.flag(ends['S'])} then {show(ends['B'])} else {show(ends['A'])}"
+            show, chosen = self.word if width > 1 else self.flag, self.flag(ends["S"])
+            if (ends["A"], ends["B"]) == (["0"], ["1"]):
+                return chosen
+            return f"if {chosen} then {show(ends['B'])} else {show(ends['A'])}"
         if kind in COMPARE:
             size = max(len(ends["A"]), len(ends["B"]))
             a, b = (self.extended(cell, end, size) for end in "AB")

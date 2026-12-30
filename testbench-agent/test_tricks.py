@@ -394,18 +394,27 @@ class ProofsAtTheSameTime(unittest.TestCase):
         self.assertEqual(found, {False: [True] * 5, True: [False] * 5})
 
 
-@needs_antt
-@needs_verilator
-class SignedRegisters(unittest.TestCase):
-    def test_a_negative_register_can_be_compared(self):
-        """The simulation showed it with a sign, so the agent took the translation of a correct circuit for wrong."""
-        source = """module down (input logic clk, input logic rst, input logic go, output logic [3:0] y); logic signed [3:0] n;
-            assign y = n; always_ff @(posedge clk) if (rst) n <= 0; else if (go) n <= n - 1; endmodule"""
-        contract = ClockedContract(source, {"clock": "clk", "reset": "rst", "counts": {"steps": "go"}, "rules": [{"then": {"y": "0 - steps"}}]})
-        circuit = Circuit(source, "down", "clk")
+class Copies(unittest.TestCase):
+    """AnTT's copy of a circuit has to do what the circuit does. If not, the agent refuses a proof."""
+
+    def differs(self, source: str, contract: dict) -> str:
+        name = read_ports(source)[0]
+        contract, circuit = ClockedContract(source, {"clock": "clk", "reset": "rst"} | contract), Circuit(source, name, "clk")
         with tempfile.TemporaryDirectory() as build, mock.patch.object(antt, "BUILD", Path(build)), \
                 Tester(contract, source, circuit.inside()) as tester:
-            self.assertEqual(invariant.Induction(contract, circuit).compare(tester.example), "")
+            return invariant.Induction(contract, circuit).compare(tester.example)
+
+    def test_a_negative_register_can_be_compared(self):
+        """The simulation showed it with a sign, so the agent took the translation of a correct circuit for wrong."""
+        self.assertEqual("", self.differs("""module down (input logic clk, input logic rst, input logic go, output logic [3:0] y);
+            logic signed [3:0] n; assign y = n; always_ff @(posedge clk) if (rst) n <= 0; else if (go) n <= n - 1; endmodule""",
+            {"counts": {"steps": "go"}, "rules": [{"then": {"y": "0 - steps"}}]}))
+
+    def test_a_shifted_number_stays_together(self):
+        """AnTT read bit_xor n (d % 4) * 4 as (bit_xor n (d % 4)) * 4."""
+        self.assertEqual("", self.differs("""module mix (input logic clk, input logic rst, input logic [3:0] d, output logic [3:0] y);
+            logic [3:0] n; assign y = n; always_ff @(posedge clk) if (rst) n <= 1; else n <= n ^ {d[1:0], 2'b00}; endmodule""",
+            {"rules": [{"when": "d == 0", "then": {"y": "1"}}]}))
 
 
 if __name__ == "__main__":
