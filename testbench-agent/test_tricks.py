@@ -7,7 +7,9 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import agent
@@ -15,10 +17,11 @@ import antt
 import invariant
 from agent import gaps, load_contract
 from bugs import versions_of
+from clauses import Clauses
 from clocked import ClockedContract
 from netlist import Circuit, NetlistError, as_built, left_out
 from row_check import not_in_table
-from rules import Contract, Port, RuleError, read_ports
+from rules import Contract, Port, RuleError, check, evaluate, names_in, parse, read_ports
 from sequences import Tester
 from simulate import simulate
 from table import Table, merge
@@ -394,6 +397,51 @@ class ProofsAtTheSameTime(unittest.TestCase):
         self.assertEqual(found, {False: [True] * 5, True: [False] * 5})
 
 
+@needs_antt
+class RulesInAProof(unittest.TestCase):
+    """A proof has to be about what the rules mean in SystemVerilog, which the random test goes by."""
+
+    def test_a_comparison_has_the_bits_of_its_wider_side(self):
+        """In a proof, c + d was never 2, because it has only one bit alone."""
+        ports, lines = {name: Port(name, bits) for name, bits in (("a", 2), ("b", 2), ("c", 1), ("d", 1))}, []
+        for text in ("c + d == 2", "c + d == 0", "c + d != 2", "(c << 1) == 2", "c - d == -1", "((a + b) | 1) == 5", "((a + b) ^ b) > 3", "((a + b) >> 1) == 3",
+                     "$signed(a) == -1", "($signed(a) & $signed(b)) == -2", "(~$signed(a) ^ $signed(b)) < 1", "(c ^ d) == 1", "a - b == -3"):
+            e = parse(text, ports)
+            check(e, ports)
+            used = [ports[name] for name in sorted(names_in(e))]
+            for values in product(*(range(2 ** port.bits) for port in used)):
+                known = dict(zip((port.name for port in used), values))
+                given = "".join(f"({name} : {'Bool' if ports[name].bits == 1 else 'ℕ'}) → " for name in known) + "".join(
+                    f"{name} ≡ {value if ports[name].bits > 1 else 'true' if value else 'false'} → " for name, value in known.items())
+                claim = Clauses(SimpleNamespace(ports=ports)).holds(e, evaluate(e, known, ports) != 0)
+                lines += [f"-- {text}", f"case-{len(lines)} : {given}{claim}",
+                          f"case-{len(lines)} {' '.join(known)} {' '.join(f'{name}-is' for name in known)} = grind"]
+        with tempfile.TemporaryDirectory() as build, mock.patch.object(antt, "BUILD", Path(build)):
+            text = "\n".join(lines) + "\n"
+            verdict = antt.check_project("rules", {"Rules": antt.imports(text) + text})
+        self.assertTrue(verdict.proven, verdict.output[:1500])
+
+    def test_a_safe_that_never_opens(self):
+        """The random test never has both keys, so only the proof can tell."""
+        header = "module safe (input logic clk, input logic rst, input logic [15:0] a, input logic [15:0] b, output logic open);"
+        for opens, right in (("a == 16'hA5C3 && b == 16'h3C5A", True), ("0", False)):
+            source = f"{header} assign open = {opens}; endmodule"
+            contract = ClockedContract(source, {"clock": "clk", "reset": "rst", "rules": [{"then": {"open": "(a == 16'hA5C3) + (b == 16'h3C5A) == 2"}}]})
+            with tempfile.TemporaryDirectory() as build, mock.patch.object(antt, "BUILD", Path(build)):
+                self.assertEqual(invariant.Induction(contract, Circuit(source, "safe", "clk")).settle([]).proven, right)
+
+    def test_what_would_be_cut_off_is_an_error(self):
+        ports = {"a": Port("a", 2), "b": Port("b", 2), "words": Port("words", 8, "list"), "count": Port("count", 32, "count")}
+        for text, error in (("(a + b) >> 1", "from 0 to 6, which doesn't fit in the 2 bits"), ("$signed(a) >> 1", "from -2 to 1"),
+                            ("words[a + b]", "index of words can be from 0 to 6"), ("((a + b) | a) == b", "from 0 to 7")):
+            with self.assertRaisesRegex(RuleError, error):
+                check(parse(text, ports), ports, 2)
+        for text in ("(a >> 1) == b", "words[count - 1]", "(a & 1) == 0", "((a + b) | a) == 5"):
+            check(parse(text, ports), ports, 2)
+
+
+@needs_antt
+@needs_verilator
 class Copies(unittest.TestCase):
     """AnTT's copy of a circuit has to do what the circuit does. If not, the agent refuses a proof."""
 

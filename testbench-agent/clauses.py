@@ -4,7 +4,7 @@ A word is a natural number, and a single bit is a Bool, of which bit makes the n
 refuses comparisons that could wrap around, so a comparison here is one of exact sums, with the negative terms moved to
 the other side.
 """
-from rules import COMPARISONS, Contract, Port, Rule, RuleError, evaluate, to_signed, width
+from rules import COMPARISONS, Contract, Port, Rule, RuleError, bounds, evaluate, is_signed, to_signed, width
 
 BITWISE = {"&": "bit_and", "|": "bit_or", "^": "bit_xor"}
 RESERVED = set("data record deriving module where use mod pub package open as unfoldable abbrev axiom unfold unfolding "
@@ -111,25 +111,29 @@ class Clauses:
             return (e[0], *(self.narrowed(part, bits) for part in e[1:]))
         return e
 
-    def terms(self, e: tuple, factor: int = 1) -> tuple[int, list[tuple[int, str]]]:
-        """An exact sum: a constant, and natural numbers with the factor of each."""
+    def terms(self, e: tuple, context: int, factor: int = 1) -> tuple[int, list[tuple[int, str]]]:
+        """One side of a comparison as an exact sum: a constant, and natural numbers with the factor of each."""
         kind = e[0]
         if kind == "number":
             return factor * (to_signed(e[1], e[2]) if e[3] and e[2] < 32 else e[1]), []
         if kind in ("+", "-"):
             signs = (1, -1) if kind == "-" else (1, 1)
-            parts = [self.terms(part, factor * sign) for part, sign in zip(e[1:], signs[-len(e[1:]):])]
+            parts = [self.terms(part, context, factor * sign) for part, sign in zip(e[1:], signs[-len(e[1:]):])]
             return sum(part[0] for part in parts), [term for part in parts for term in part[1]]
         if kind == "<<" and e[2][0] == "number":
-            return self.terms(e[1], factor << e[2][1])
+            return self.terms(e[1], context, factor << e[2][1])
         if kind == "signed":  # six bits show w, or w - 64 from 32 on
             text, bits = self.value(e[1])[0], width(e[1], self.ports)
             return 0, [(factor, text), (-factor * 2 ** bits, f"(bit (leb {limit_of_sign(bits)} {text}))")]
-        return 0, [(factor, self.value(e)[0])]
+        text = self.value(e, context)[0]  # both sides have as many bits as the wider one
+        if is_signed(e) and bounds(e, self.ports, context)[0] < 0:
+            return 0, [(factor, text), (-factor * 2 ** context, f"(bit (leb {limit_of_sign(context)} {text}))")]
+        return 0, [(factor, text)]
 
     def sides(self, e: tuple) -> tuple[str, str]:
         """Both sides of a comparison, without any subtraction, which would stop at 0 in natural numbers."""
-        (a, left), (b, right) = self.terms(e[1]), self.terms(e[2])
+        context = max(width(part, self.ports) for part in e[1:])
+        (a, left), (b, right) = (self.terms(part, context) for part in e[1:])
         terms, rest = left + [(-factor, text) for factor, text in right], a - b
         sides = []
         for sign in (1, -1):
@@ -170,7 +174,8 @@ class Clauses:
             return "(" + (" × " if both == wanted else " ⊎ ").join(self.holds(part, wanted) for part in parts) + ")"
         if kind in COMPARISONS:
             for bit, other in ((e[1], e[2]), (e[2], e[1])):  # a single bit against a number
-                if width(bit, self.ports) == 1 and other[0] == "number" and kind in ("==", "!="):
+                if (width(bit, self.ports) == 1 and other[0] == "number" and kind in ("==", "!=")
+                        and set(bounds(bit, self.ports, max(1, other[2]))) <= {0, 1}):  # c + d can be 2 in a comparison
                     if other[1] > 1:
                         return FALSE if wanted == (kind == "==") else TRUE
                     return self.holds(bit, wanted == ((kind == "==") == (other[1] == 1)))

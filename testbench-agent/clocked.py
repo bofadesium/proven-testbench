@@ -153,7 +153,7 @@ class Moments(Clauses):
         parts = [text for e in rule.then.values() for text in self.inside(e)]
         parts += [self.output(self.ports[name], e) for name, e in rule.then.items()]
         then = " × ".join(dict.fromkeys(parts))
-        return then if rule.when[0] == "number" else f"({self.holds(rule.when)} → {then})"
+        return then if rule.when[0] == "number" and rule.when[1] else f"({self.holds(rule.when)} → {then})"
 
     def module(self) -> str:
         """The contract in AnTT, without the lines that bring in the library."""

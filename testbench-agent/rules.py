@@ -261,10 +261,14 @@ def check(e: tuple, ports: dict[str, Port], kept: int = 0, context: int = 0) -> 
     if kind in ("number", "port", "bits"):
         return
     if kind == "item":
+        if width(e[2], ports) < 32:  # a count has 32 bits, and what is taken from it may be more
+            fits(e[2], ports, f"the index of {e[1]}")
         return check(e[2], ports)
     if kind == "~" and width(e[1], ports) < kept and not is_signed(e[1]):
         raise RuleError(f"~ would invert {kept} bits here, because SystemVerilog first extends its operand of "
                         f"{width(e[1], ports)} with zeros. Use ! for a single bit, and sized numbers such as 4'd5")
+    if kind == ">>":
+        fits(e[1], ports, "what >> shifts", kept)
     if kind in COMPARISONS or kind in ("+", "-", "&", "|", "^") and len(e) == 3:
         signs = {sign for part in e[1:] for sign in signs_of(part)}
         if len(signs) == 2:
@@ -284,11 +288,20 @@ def check(e: tuple, ports: dict[str, Port], kept: int = 0, context: int = 0) -> 
     elif kind in ("join", "signed", "!", "&&", "||"):
         inside = [(0, 0)] * (len(e) - 1)
     elif kind in ("<<", ">>"):
-        inside = [(kept if kind == "<<" else context, context), (0, 0)]
+        inside = [(kept if kind == "<<" else max(kept, context), context), (0, 0)]
     else:
         inside = [(kept, context)] * (len(e) - 1)
     for part, (bits, wide) in zip(e[1:], inside):
         check(part, ports, bits, wide)
+
+
+def fits(e: tuple, ports: dict[str, Port], what: str, context: int = 0) -> None:
+    """Refuses an operand that SystemVerilog would cut, although its upper bits matter."""
+    bits = max(context, width(e, ports))
+    low, high = bounds(e, ports, bits)
+    if low < 0 or high >= 2 ** bits:
+        raise RuleError(f"{what} can be from {low} to {high}, which doesn't fit in the {bits} bit{'s' * (bits > 1)} "
+                        "that SystemVerilog uses there")
 
 
 def signs_of(e: tuple) -> set[bool]:
@@ -322,7 +335,19 @@ def bounds(e: tuple, ports: dict[str, Port], context: int) -> tuple[int, int]:
         return low << e[2][1], high << e[2][1]
     if kind == "port" and ports[e[1]].kind == "count":
         return 0, 2 ** 31 - 1  # it is written as a word of 32 bits, but no test gets that far
-    return 0, 2 ** (context if kind in ("~", "<<") else width(e, ports)) - 1
+    if kind in ("&", "|", "^"):  # an operand may have a carry or a sign, and the comparison sees both
+        parts = [bounds(part, ports, context) for part in e[1:]]
+        if kind == "&" and any(low >= 0 for low, _ in parts):
+            return 0, min(high for low, high in parts if low >= 0)
+        most = 2 ** max(max(high, -1 - low).bit_length() for low, high in parts)
+        return -most if any(low < 0 for low, _ in parts) else 0, most - 1
+    if kind == ">>" and e[2][0] == "number":
+        low, high = bounds(e[1], ports, context)
+        return (low >> e[2][1], high >> e[2][1]) if low >= 0 else (0, 2 ** context - 1)
+    if kind == "~" and is_signed(e):
+        low, high = bounds(e[1], ports, context)
+        return -1 - high, -1 - low
+    return 0, 2 ** (context if kind in ("~", "<<", ">>") else width(e, ports)) - 1
 
 
 def names_in(e) -> set[str]:
