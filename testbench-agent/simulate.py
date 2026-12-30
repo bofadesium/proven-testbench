@@ -158,7 +158,7 @@ def result(name: str, inputs: list[Port], outputs: list[Port], printed: str, ver
     n = sum(port.bits for port in inputs)
     done = re.search(rf"^DONE {version} (\d+) (\d+)$", printed, re.M)
     if not done:
-        raise RuntimeError(f"the simulation of {name} didn't finish:\n{printed}")
+        raise RuntimeError(f"the simulation of {name} didn't finish" + (f":\n{printed}" if printed.strip() else ". Maybe the circuit calls $finish"))
     first = re.search(rf"^FIRST {version} (\w+) (\w+) (\w+)$", printed, re.M)
     if first:
         first = {"inputs": split(f"{int(first[1], 16):0{n}b}", inputs),

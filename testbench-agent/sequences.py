@@ -187,7 +187,8 @@ class Tester:
                                *options], cwd=self.folder.name, capture_output=True, text=True)
         printed = own_lines(done.stdout, self.mark).splitlines()
         if f"DONE {len(lines)}" not in printed:
-            raise RuntimeError(f"the simulation didn't finish:\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
+            printed = done.stdout[-2000:] + done.stderr[-2000:]
+            raise RuntimeError("the simulation didn't finish" + (f":\n{printed}" if printed.strip() else ". Maybe the circuit calls $finish"))
         wrong = sorted({int(line.split()[1]) for line in printed if line.startswith("WRONG")})
         first, at = [], 0
         for start, end in zip(starts, [*(start - 1 for start in starts[1:]), len(lines)]):
