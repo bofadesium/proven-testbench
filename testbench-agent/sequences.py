@@ -3,20 +3,23 @@
 The testbench has the contract in it: it keeps the counts and lists, and checks the rules before every clock edge. It reads
 the inputs from a file, so one build serves for many tests.
 """
+import os
 import random
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 
 from clocked import ClockedContract
 from facts import State
-from rules import Port, evaluate
-from simulate import build, split
+from rules import Port, evaluate, width
+from simulate import build, own_lines, sealed, split
 
 SEQUENCES, STEPS = 2000, 100  # that a circuit has to pass
+POWER_UPS = 40  # different values that the registers have at the start, each for a part of the sequences
 SHOWN = 16  # words of a memory in the table of an example run
 EFFORT = 2_000_000  # steps to simulate while a failing sequence is made shorter
 Step = tuple[int, ...]  # a value for each input
@@ -36,6 +39,7 @@ class TestResult:
     steps: int  # of each sequence
     failing: int
     failure: Failure | None
+    notes: list[str] = field(default_factory=list)  # what the test didn't really check
 
     def __str__(self) -> str:
         if not self.failing:
@@ -45,6 +49,27 @@ class TestResult:
 
 def declared(port: Port, name: str = "") -> str:
     return f"logic {f'[{port.bits - 1}:0] ' if port.bits > 1 else ''}{name or port.name}"
+
+
+def words_of_lists(text: str, lists) -> list[tuple[str, str]]:
+    """Every list in an expression with the index at which it is read, such as ("written", "reads")."""
+    found = []
+    for match in re.finditer(r"([A-Za-z_]\w*)\s*\[", text):
+        if match[1] in lists:
+            depth, end = 1, match.end()
+            while depth:
+                depth += {"[": 1, "]": -1}.get(text[end], 0)
+                end += 1
+            found.append((match[1], text[match.end():end - 1]))  # a list in the index comes later in this search
+    return found
+
+
+def can_be_cut(contract: ClockedContract, e: tuple, bits: int) -> bool:
+    """Whether an output has fewer bits than a number of the contract that it has to show, and that counts something."""
+    def counts(e):
+        return e[0] == "port" and contract.ports[e[1]].kind == "count" or e[0] in ("+", "-", "<<", ">>") and any(
+            counts(part) for part in e[1:])
+    return width(e, contract.ports) > bits and counts(e)
 
 
 def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
@@ -65,6 +90,9 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
         return name
 
     word, name_of_file, file, line, show, circuit = map(own, ("in", "name", "file", "line", "show", "circuit"))
+    applied = [own(f"rule_{number}") for number in range(1, len(contract.rules) + 1)]
+    whole = {(number, name): own(f"rule_{number}_{name}") for number, rule in enumerate(contract.rules)
+             for name, e in rule.then.items() if can_be_cut(contract, e, contract.ports[name].bits)}
     lines = [f"// Checks {contract.name} against its contract.", "module testbench;", f"    logic {clock} = 0, {reset};",
              *(f"    {declared(port)};" for port in ports),
              *(f"    {declared(port, port.name + '_wanted')};" for port in contract.outputs), "",
@@ -72,6 +100,8 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
     if contract.counts:
         lines += ["    // what the contract counts and lists since the last reset", f"    int unsigned {', '.join(contract.counts)};"]
     lines += [f"    {declared(contract.ports[name])} [$];" for name in contract.lists]
+    lines += [f"    int {', '.join(f'{name} = 0' for name in applied)};  // how often each rule applied"]
+    lines += [f"    int unsigned {name}, {name}_most = 0;" for name in whole.values()]
     lines += ["", f"    logic [{max(sum(port.bits for port in contract.inputs), 1) - 1}:0] {word};", f"    string {name_of_file};",
               f"    int {file}, {line} = 0;", f"    bit {show};", "", "    initial begin",
               f'        if (!$value$plusargs("inputs=%s", {name_of_file})) $fatal(1, "there is no +inputs=FILE");',
@@ -79,15 +109,20 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
               f'        while ($fscanf({file}, "%b %b", {reset}, {word}) == 2) begin',
               *([f"            {{{inputs}}} = {word};"] if inputs else []), "            #1;",
               f'            if ({show}) $display("SHOW %b{" %0d" * len(inside)}", '
-              f"{', '.join([f'{{{outputs}}}', *(f'{circuit}.{path}' for path in inside.values())])});",
+              f"{', '.join([f'{{{outputs}}}', *(f'{{{circuit}.{path}}}' for path in inside.values())])});",
               f"            if ({'' if active else '!'}{reset}) begin", *(f"                {name} = 0;" for name in contract.counts),
               *(f"                {name}.delete();" for name in contract.lists), "            end else begin"]
-    for rule in contract.written:
+    for number, rule in enumerate(contract.written):
+        when = f"if ({rule['when']}) " if "when" in rule else ""
+        lines.append(f"                {when}{applied[number]}++;")
         for name, value in rule["then"].items():
-            items = re.findall(r"\b(" + "|".join(contract.lists) + r")\[([^\[\]]*)\]", str(value)) if contract.lists else []
+            items = words_of_lists(str(value), contract.lists)
             inside_list = " && ".join(f"({index}) < {contract.lists[one][0]}" for one, index in items)
-            when = f"if ({rule['when']}) " if "when" in rule else ""
             lines += [f"                {when}begin", f"                    {name}_wanted = {value};"]
+            if (number, name) in whole:
+                one = whole[number, name]
+                lines += [f"                    {one} = {value};",
+                          f"                    if ({one} > {one}_most) {one}_most = {one};"]
             if items:  # otherwise the list has no such word, and any output is wrong
                 lines.append(f'                    if (!({inside_list})) $display("WRONG %0d {name} none", {line}); else')
             lines += [f'                    if ({name} !== {name}_wanted) $display("WRONG %0d {name} %b", {line}, {name}_wanted);',
@@ -101,7 +136,10 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
         over = " ".join(f"{name} = {value};" for name, value in ((reset, 1 - active), *((name, 0) for name in contract.pulses)))
         lines += [f"            #1 {over}", f"            repeat ({contract.clocks - 1}) begin",
                   *(f"                {text}" for text in edge), "            end"]
-    lines += [f"            {line}++;", "        end", f'        $display("DONE %0d", {line});', "        $finish;", "    end", "endmodule"]
+    lines += [f"            {line}++;", "        end",
+              *(f'        $display("APPLIED %0d", {name});' for name in applied),
+              *(f'        $display("MOST {number} {name} %0d", {one}_most);' for (number, name), one in whole.items()),
+              f'        $display("DONE %0d", {line});', "        $finish;", "    end", "endmodule"]
     return "\n".join(lines) + "\n"
 
 
@@ -110,12 +148,17 @@ class Tester:
 
     def __init__(self, contract: ClockedContract, source: str, inside: dict[str, str] = {}):
         self.contract, self.inside, self.folder = contract, inside, tempfile.TemporaryDirectory()
+
+        def command(inside):
+            bench, top, self.mark = sealed(testbench(contract, inside))
+            return build(Path(self.folder.name), source, bench, top=top)
+
         try:
-            self.command = build(Path(self.folder.name), source, testbench(contract, inside))
+            self.command = command(inside)
         except RuntimeError:  # the simulator may not know a register by the name that Yosys gave it
             if not inside:
                 raise
-            self.inside, self.command = {}, build(Path(self.folder.name), source, testbench(contract))
+            self.inside, self.command = {}, command({})
 
     def __enter__(self) -> "Tester":
         return self
@@ -129,18 +172,22 @@ class Tester:
         return [f"{level} " + ("".join(f"{value:0{port.bits}b}" for port, value in zip(self.contract.inputs, step)) or "0")
                 for level, step in [(active, steps[0]), *((1 - active, step) for step in steps)]]
 
-    def run(self, sequences: list[list[Step]], *options: str) -> tuple[list[int | None], list[str]]:
-        """The first step of each sequence at which an output is wrong, and the lines that the testbench printed."""
+    def run(self, sequences: list[list[Step]], *options: str, seed: int = 1) -> tuple[list[int | None], list[str]]:
+        """The first step of each sequence at which an output is wrong, and the lines that the testbench printed.
+
+        The seed chooses what the registers hold at power-up.
+        """
         lines, starts = [], []
         for steps in sequences:
             starts.append(len(lines) + 1)
             lines += self.lines(steps)
-        (Path(self.folder.name) / "inputs.txt").write_text("\n".join(lines) + "\n")
-        done = subprocess.run([*self.command, "+inputs=inputs.txt", "+verilator+rand+reset+2", *options],
-                              cwd=self.folder.name, capture_output=True, text=True)
-        if f"DONE {len(lines)}" not in done.stdout:
+        file = Path(self.folder.name) / f"inputs-{seed}.txt"
+        file.write_text("\n".join(lines) + "\n")
+        done = subprocess.run([*self.command, f"+inputs={file.name}", "+verilator+rand+reset+2", f"+verilator+seed+{seed}",
+                               *options], cwd=self.folder.name, capture_output=True, text=True)
+        printed = own_lines(done.stdout, self.mark).splitlines()
+        if f"DONE {len(lines)}" not in printed:
             raise RuntimeError(f"the simulation didn't finish:\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
-        printed = done.stdout.splitlines()
         wrong = sorted({int(line.split()[1]) for line in printed if line.startswith("WRONG")})
         first, at = [], 0
         for start, end in zip(starts, [*(start - 1 for start in starts[1:]), len(lines)]):
@@ -153,9 +200,37 @@ class Tester:
         """Runs random sequences, and makes a failing one as short as it gets."""
         chosen = random.Random(seed)
         tried = [random_steps(chosen, self.contract.inputs, steps) for _ in range(sequences)]
-        first, _ = self.run(tried)
-        failing = [some[:end + 1] for some, end in zip(tried, first) if end is not None]
-        return TestResult(sequences, steps, len(failing), self.shortest(min(failing, key=len)) if failing else None)
+        size = -(-sequences // POWER_UPS)
+        parts = [tried[at:at + size] for at in range(0, sequences, size)]
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            runs = list(pool.map(lambda number: self.run(parts[number - 1], seed=number), range(1, len(parts) + 1)))
+        failing = [(some[:end + 1], number) for number, (part, (first, _)) in enumerate(zip(parts, runs), 1)
+                   for some, end in zip(part, first) if end is not None]
+        failure = None
+        for some, number in sorted(failing, key=lambda one: len(one[0]))[:POWER_UPS]:
+            failure = self.shortest(some, number)
+            if failure.wrong:  # otherwise it only fails after what other sequences left behind
+                break
+        return TestResult(sequences, steps, len(failing), failure, self._notes([printed for _, printed in runs]))
+
+    def _notes(self, runs: list[list[str]]) -> list[str]:
+        """Which rules never applied in a test, and which outputs were too narrow for what they have to show."""
+        def total(kind, combine):
+            return [combine(int(line.split()[-1]) for line in some)
+                    for some in zip(*([line for line in run if line.startswith(kind)] for run in runs))]
+
+        rules, notes = self.contract.rules, []
+        for number, times in enumerate(total("APPLIED", sum), 1):
+            if not times:
+                notes.append(f"rule {number} never applied, so nothing was checked by it: {rules[number - 1].text}")
+        for line, most in zip([line for line in runs[0] if line.startswith("MOST")], total("MOST", max)):
+            _, number, name, _ = line.split()
+            bits = self.contract.ports[name].bits
+            if most >= 2 ** bits:
+                counted = self.contract.written[int(number)]["then"][name]
+                notes.append(f"{name} has {bits} bit{'s' * (bits > 1)}, but {counted} got up to {most:,}, so only the lowest "
+                             "bits were compared")
+        return notes
 
     def fails(self, steps: list[Step]) -> Failure | None:
         """Whether one sequence breaks the contract."""
@@ -169,7 +244,7 @@ class Tester:
         values = ", ".join(f"{name} is {value}" for name, value in (ports | counts | inside).items() if " " not in name)
         return f"{values}.{left_open(self.contract, ports, counts)}"
 
-    def shortest(self, steps: list[Step]) -> Failure:
+    def shortest(self, steps: list[Step], seed: int = 1) -> Failure:
         """Leaves out steps and sets inputs to 0, in ever smaller parts, for as long as an output is still wrong at the end."""
         def size(some):
             return len(some), sum(value != 0 for step in some for value in step), sum(map(sum, some))
@@ -184,7 +259,7 @@ class Tester:
                     values = {0, 1, some[0][place] // 2} if part == 1 else {0}
                     tried += [before + [(*step[:place], value, *step[place + 1:]) for step in some] + after
                               for value in values if any(step[place] > value for step in some)]
-            first, _ = self.run(tried)
+            first, _ = self.run(tried, seed=seed)
             effort -= sum(map(len, tried))
             best = min((some[:end + 1] for some, end in zip(tried, first) if end is not None), key=size, default=steps)
             if size(best) < size(steps):
@@ -192,7 +267,7 @@ class Tester:
                 part = min(part, max(len(steps) // 2, 1))
             else:
                 part //= 2
-        printed = self.run([steps], "+show")[1]
+        printed = self.run([steps], "+show", seed=seed)[1]
         wrong = {}
         for line in printed:
             kind, *rest = line.split() or [""]
@@ -210,9 +285,18 @@ class Tester:
 
     @cached_property
     def example(self) -> "Example":
+        """A random run for Nemotron to read, so its words are small."""
+        return self._example(99)
+
+    @cached_property
+    def wide_example(self) -> "Example":
+        """A random run in which every bit of the words is used."""
+        return self._example(0)
+
+    def _example(self, largest: int) -> "Example":
         """A random run with much to see: every flag is on and off in it, and each count of the contract gets far."""
         chosen, contract, length, tries = random.Random(1), self.contract, 40, 50
-        runs = [random_steps(chosen, contract.inputs, length, 99) for _ in range(tries)]
+        runs = [random_steps(chosen, contract.inputs, length, largest) for _ in range(tries)]
         printed = [line for line in self.run(runs, "+show")[1] if line.startswith("SHOW")]
 
         def seen(number):
@@ -222,7 +306,7 @@ class Tester:
             return flags, min(last, default=0), sum(last)
 
         steps = runs[max(range(tries), key=seen)]
-        one, other = (self._shown(steps, self.run([steps], "+show", f"+verilator+seed+{seed}")[1]) for seed in (1, 2))
+        one, other = (self._shown(steps, self.run([steps], "+show", seed=seed)[1]) for seed in (1, 2))
         return Example(contract, one[0], one[1:], other[1:])
 
 
@@ -267,15 +351,25 @@ class Example:
 
 
 def random_steps(chosen: random.Random, inputs: list[Port], steps: int, largest: int = 0) -> list[Step]:
-    """Random inputs. Each input of one bit is mostly on for a while, then mostly off, so that a queue fills and drains."""
+    """Random inputs. The words are from 1 to the largest, if that is given.
+
+    Each input of one bit is mostly on for a while, then mostly off, so that a queue fills and drains.
+    """
     found = []
     while len(found) < steps:
         often = [chosen.choice((0.05, 0.5, 0.95)) for _ in inputs]
         for _ in range(chosen.randint(4, 40)):
+            before = found[-1] if found else [0] * len(inputs)
             found.append(tuple(int(chosen.random() < p) if port.bits == 1 else
-                               chosen.randint(1, min(largest or 2 ** port.bits, 2 ** port.bits - 1))
-                               for port, p in zip(inputs, often)))
+                               chosen.randint(1, min(largest, 2 ** port.bits - 1)) if largest else
+                               random_word(chosen, port.bits, last) for port, p, last in zip(inputs, often, before)))
     return found[:steps]
+
+
+def random_word(chosen: random.Random, bits: int, last: int) -> int:
+    """Any word, but often one of those on which a circuit is likely to go wrong: 0, all ones, and the last one again."""
+    kind = chosen.randrange(8)
+    return (0, 2 ** bits - 1, last)[kind] if kind < 3 else chosen.randrange(2 ** bits)
 
 
 def history(contract: ClockedContract, moments: list[dict]) -> list[tuple[dict, dict]]:
@@ -314,6 +408,8 @@ def table(contract: ClockedContract, failure: Failure) -> str:
             groups.append(([number, number], cells))
     head = [contract.moment.split()[-1], *(port.name for port in contract.inputs + contract.outputs)]
     rows = [[first if first == last else f"{first}-{last}", *cells] for (first, last), cells in groups]
+    if not failure.wrong:
+        return aligned([head, *rows]) + "\nThis only fails after other sequences, so the reset leaves something behind."
     wrong = [f"{name} has to be {value}" if value is not None else f"there is no word for {name}"
              for name, value in failure.wrong.items()]
     return aligned([head, *rows]) + f"\nAt {head[0]} {len(failure.steps)}, {' and '.join(wrong)}."

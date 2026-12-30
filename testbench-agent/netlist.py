@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from clauses import spelled
@@ -17,8 +18,8 @@ from rules import Port
 YOSYS = ("read_verilog -sv circuit.sv; hierarchy -check -top {name}; proc; flatten; opt -keepdc -nodffe -nosdff; "
          "memory_collect; async2sync; dffunmap; pmuxtree; opt_clean; check -assert; write_json netlist.json; "
          "write_verilog -noattr netlist.v")
-FIND_MEMORY = ("read_verilog -sv circuit.sv; hierarchy -check -top {name}; proc; flatten; opt_clean; write_json netlist.json; "
-               "write_verilog -noattr netlist.v")
+AS_BUILT = ("read_verilog -sv -defer circuit.sv; hierarchy -check -top {name}; proc; flatten; tribuf -merge -logic; opt_clean; "
+            "delete t:$print t:$check; tee -q -o check.txt check; write_json netlist.json; write_verilog -noattr netlist.v")
 COMPARE = {"$eq": "eqb {0} {1}", "$ne": "not (eqb {0} {1})", "$lt": "ltb {0} {1}", "$le": "leb {0} {1}",
            "$gt": "ltb {1} {0}", "$ge": "leb {1} {0}"}
 BITWISE = {"$and": "bit_and", "$or": "bit_or", "$xor": "bit_xor"}
@@ -30,8 +31,8 @@ class NetlistError(Exception):
     """A circuit that can't be translated, with the reason."""
 
 
-def read(source: str, name: str, script: str = YOSYS) -> tuple[dict, str]:
-    """The netlist of a circuit, as Yosys gives it in JSON and in Verilog."""
+def read(source: str, name: str, script: str = YOSYS) -> tuple[dict, str, str]:
+    """The netlist of a circuit, as Yosys gives it in JSON and in Verilog, and what its check says."""
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "circuit.sv").write_text(source)
         done = subprocess.run([sys.executable, "-c", "import sys, yowasp_yosys; sys.exit(yowasp_yosys.run_yosys(sys.argv[1:]))",
@@ -39,19 +40,38 @@ def read(source: str, name: str, script: str = YOSYS) -> tuple[dict, str]:
         if done.returncode:
             errors = [line for line in (done.stdout + done.stderr).splitlines() if "ERROR" in line]
             raise NetlistError("Yosys refused the circuit: " + (errors or [done.stderr])[-1])
-        return json.loads((Path(folder) / "netlist.json").read_text())["modules"][name], (Path(folder) / "netlist.v").read_text()
+        notes = Path(folder) / "check.txt"
+        return (json.loads((Path(folder) / "netlist.json").read_text())["modules"][name], (Path(folder) / "netlist.v").read_text(),
+                notes.read_text() if notes.exists() else "")
 
 
-def memory_in(source: str, name: str) -> str:
-    """What holds an old value in a circuit that should have no memory, or nothing. Yosys finds it without a test."""
+@dataclass
+class Built:
+    """What Yosys makes of a circuit, as a tool for an FPGA would."""
+    verilog: str  # its netlist, in which an output that isn't driven is undefined. Empty if Yosys refuses the circuit
+    memory: str  # what holds an old value, or nothing
+    problem: str = ""  # why there is no netlist
+    divides: bool = False  # by something that isn't a constant, and that may be 0
+    conflict: str = ""  # a wire that several parts of the circuit drive. A simulator may show the value of only one of them
+
+
+def as_built(source: str, name: str) -> Built:
+    """Has Yosys build a circuit without translating it. This also finds memory without a test."""
     try:
-        module, _ = read(source, name, FIND_MEMORY)
-    except NetlistError as error:  # it refuses an always_comb block that needs a latch
-        latch = re.search(r"Latch inferred for signal `\S*?\.\\?([^.']+)'", str(error))
-        return f"a latch for {latch[1]}" if latch else ""
-    found = {"latch" if "latch" in cell["type"] or cell["type"] == "$sr" else "register" for cell in module["cells"].values()
+        module, verilog, notes = read(source, name, AS_BUILT)
+    except NetlistError as error:
+        latch = re.search(r"Latch inferred for signal `\S*?\.\\?([^.']+)'", str(error))  # in an always_comb block, which it refuses
+        return Built("", f"a latch for {latch[1]}" if latch else "", str(error))
+    cells = module["cells"].values()
+    found = {"latch" if "latch" in cell["type"] or cell["type"] == "$sr" else "register" for cell in cells
              if re.match(r"\$(\w*dff\w*|\w*latch\w*|sr|ff|mem(wr)?(_v2)?)$", cell["type"])}
-    return " and ".join(f"a {kind}" for kind in sorted(found))
+    if "found logic loop" in notes:
+        found.add("loop without a register")
+    conflict = re.search(r"multiple conflicting drivers for [^\s.]+\.\\?(\S+):", notes)
+    divides = any(cell["type"] in ("$div", "$mod", "$divfloor", "$modfloor") and set(cell["connections"]["B"]) - {"0", "1"}
+                  for cell in cells)
+    return Built(re.sub(r"\b\d+'s?[bh][0-9a-fxz]*z[0-9a-fxz]*", lambda number: number[0].replace("z", "x"), verilog),
+                 " and ".join(f"a {kind}" for kind in sorted(found)), "", divides, conflict[1] if conflict else "")
 
 
 class Circuit:
@@ -61,7 +81,7 @@ class Circuit:
     """
 
     def __init__(self, source: str, name: str, clock: str):
-        (self.module, self.verilog), self.clock = read(source, name), clock
+        (self.module, self.verilog, _), self.clock = read(source, name), clock
         ports = self.module["ports"]
         if clock not in ports:
             raise NetlistError(f"{clock} is not a port of {name}")

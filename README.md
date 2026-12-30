@@ -29,8 +29,8 @@ Every step marked with ★ is a direct call to **NVIDIA Nemotron 3.5 Super VL** 
    and you approve the table.
 2. ★ Nemotron writes a model of the circuit. AnTT, the proof checker of Anthropic's
    [Rattle](https://github.com/anthropics/rattle), accepts it only with a proof that it follows the approved table.
-3. Verilator compares the circuit with the proven answer key on every input, in two different orders. So a circuit that holds an
-   old value by mistake, as with a latch, doesn't pass by luck.
+3. Verilator compares the circuit, and what Yosys builds from it for hardware, with the proven answer key on every input, in two
+   different orders. So a circuit that holds an old value by mistake, as with a latch, doesn't pass by luck.
 
 **Circuits with memory**, such as a queue. You write a short contract.
 

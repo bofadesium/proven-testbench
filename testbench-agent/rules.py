@@ -323,6 +323,25 @@ def bounds(e: tuple, ports: dict[str, Port], context: int) -> tuple[int, int]:
     return 0, 2 ** (context if kind in ("~", "<<") else width(e, ports)) - 1
 
 
+def names_in(e) -> set[str]:
+    """The ports, counts and lists that an expression uses."""
+    own = {e[1]} if e[0] in ("port", "item") else set()
+    return own.union(*(names_in(part) for part in e[1:] if isinstance(part, tuple)))
+
+
+def check_output(name: str, e: tuple, bits: int) -> None:
+    """Refuses a number that the output can't show. Its lowest bits alone could match by accident."""
+    if e[0] == "number" and e[1] >= 2 ** bits:
+        raise RuleError(f"{name} has {bits} bit{'s' * (bits > 1)} and can't be {e[1]}")
+
+
+def check_keys(data: dict, known: str, what: str) -> None:
+    """Refuses a key that means nothing, because it is probably a slip that would go unnoticed."""
+    unknown = sorted(data.keys() - set(known.split()))
+    if unknown:
+        raise RuleError(f"{what} can't have {', '.join(map(repr, unknown))}. It can have {', '.join(known.split())}")
+
+
 class Contract:
     """A module's ports and its rules."""
 
@@ -341,6 +360,7 @@ class Contract:
     def _rule(self, rule: dict) -> Rule:
         if not isinstance(rule, dict) or not isinstance(rule.get("then"), dict) or "when" not in rule:
             raise RuleError('a rule needs a "when" and a "then"')
+        check_keys(rule, "when then", "a rule")
         names = [port.name for port in self.outputs]
         if set(rule["then"]) != set(names):
             raise RuleError(f'"then" has to give every output once: {", ".join(names)}')
@@ -349,8 +369,14 @@ class Contract:
         check(when, self.ports)
         for port in self.outputs:
             check(then[port.name], self.ports, port.bits)
+            check_output(port.name, then[port.name], port.bits)
         text = f"when {rule['when']}: " + ", ".join(f"{name} = {rule['then'][name]}" for name in names)
         return Rule(when, then, text)
+
+    def unused(self) -> list[str]:
+        """The inputs that no rule mentions."""
+        used = set().union(*(names_in(e) for rule in self.rules for e in (rule.when, *rule.then.values())))
+        return [port.name for port in self.inputs if port.name not in used]
 
     def input_bits(self) -> int:
         return sum(port.bits for port in self.inputs)
