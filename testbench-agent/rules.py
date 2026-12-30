@@ -261,8 +261,7 @@ def check(e: tuple, ports: dict[str, Port], kept: int = 0, context: int = 0) -> 
     if kind in ("number", "port", "bits"):
         return
     if kind == "item":
-        if width(e[2], ports) < 32:  # a count has 32 bits, and what is taken from it may be more
-            fits(e[2], ports, f"the index of {e[1]}")
+        fits(e[2], ports, f"the index of {e[1]}")
         return check(e[2], ports)
     if kind == "~" and width(e[1], ports) < kept and not is_signed(e[1]):
         raise RuleError(f"~ would invert {kept} bits here, because SystemVerilog first extends its operand of "
@@ -299,7 +298,7 @@ def fits(e: tuple, ports: dict[str, Port], what: str, context: int = 0) -> None:
     """Refuses an operand that SystemVerilog would cut, although its upper bits matter."""
     bits = max(context, width(e, ports))
     low, high = bounds(e, ports, bits)
-    if low < 0 or high >= 2 ** bits:
+    if bits < 32 and (low < 0 or high >= 2 ** bits):  # a count has 32 bits, and is rarely less than what is taken from it
         raise RuleError(f"{what} can be from {low} to {high}, which doesn't fit in the {bits} bit{'s' * (bits > 1)} "
                         "that SystemVerilog uses there")
 

@@ -293,7 +293,7 @@ output on inputs that tell the formulas apart, and takes the formula that fits.
   The proof matters most for circuits with memory, because no test can try every sequence of inputs.
 - The proof for a circuit with memory is about a translation of it, which Yosys and `netlist.py` make. Before each proof,
   AnTT works out the translated circuit on two simulated runs of 40 steps, and it has to do the same as in Verilator. If they
-  can't be compared, the verdict says so.
+  can't be compared, the verdict says so. A mistake in the translation that only shows for a rare word could get past that.
 - That proof starts from any values in the registers. It covers one reset, and any inputs after it.
 - AnTT is a research preview.
 - The tables in `designs/` are drawings by `draw_tables.py`. They are not copies of a manufacturer's page.

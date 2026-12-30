@@ -102,7 +102,7 @@ class Clauses:
         out in 4 bits, although the number 1 has 32.
         """
         if e[0] == "number":
-            return ("number", e[1] % 2 ** bits, bits, False)
+            return ("number", (to_signed(e[1], e[2]) if e[3] else e[1]) % 2 ** bits, bits, False)
         if width(e, self.ports) <= bits:
             return e
         if e[0] == "port" and self.ports[e[1]].kind == "count":  # a count has no width of its own in the proof

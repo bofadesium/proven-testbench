@@ -421,6 +421,11 @@ class RulesInAProof(unittest.TestCase):
             verdict = antt.check_project("rules", {"Rules": antt.imports(text) + text})
         self.assertTrue(verdict.proven, verdict.output[:1500])
 
+    def test_a_signed_number_keeps_its_sign(self):
+        """2'sb11 is -1, so in an output of 4 bits it is 15 and not 3."""
+        clauses = Clauses(SimpleNamespace(ports={}, outputs=[Port("y", 4)]))
+        self.assertEqual(clauses.output(Port("y", 4), parse("2'sb11", {})), "(result ≡ 15)")
+
     def test_a_safe_that_never_opens(self):
         """The random test never has both keys, so only the proof can tell."""
         header = "module safe (input logic clk, input logic rst, input logic [15:0] a, input logic [15:0] b, output logic open);"
@@ -436,7 +441,7 @@ class RulesInAProof(unittest.TestCase):
                             ("words[a + b]", "index of words can be from 0 to 6"), ("((a + b) | a) == b", "from 0 to 7")):
             with self.assertRaisesRegex(RuleError, error):
                 check(parse(text, ports), ports, 2)
-        for text in ("(a >> 1) == b", "words[count - 1]", "(a & 1) == 0", "((a + b) | a) == 5"):
+        for text in ("(a >> 1) == b", "words[count - 1]", "(count - a) >> 1", "(a & 1) == 0", "((a + b) | a) == 5"):
             check(parse(text, ports), ports, 2)
 
 
