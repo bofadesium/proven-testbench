@@ -20,10 +20,12 @@ module lab9ALU_board (
     output logic [6:0]  HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, HEX6, HEX7
 );
     logic [14:0] in;  // {A, B, operation}, which is the order of the answer key
-    logic [6:0]  right;
-    logic [6:0]  key [0:32767];
+    logic [7:0]  word;             // as wide as two hex digits, so that Quartus doesn't warn about each line of the file
+    logic [7:0]  key [0:32767];
     initial $readmemh("lab9ALU.key", key);
-    always_ff @(posedge CLOCK_50) right <= key[in];
+    always_ff @(posedge CLOCK_50) word <= key[in];
+    logic [6:0]  right;
+    assign right = word[6:0];
 
     logic first, bug;
     always_ff @(posedge CLOCK_50) {bug, first} <= {first, SW[17]};

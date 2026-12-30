@@ -35,11 +35,10 @@ module faulty_ram #(
 );
     (* ramstyle = "M9K" *) logic cells [0:2**ADDRESS_BITS-1];
     logic cell_q;
-    always_ff @(posedge clk)
-        if (enable) begin
-            if (write) cells[address] <= data;
-            cell_q <= cells[address];
-        end
+    always_ff @(posedge clk) begin
+        if (enable && write) cells[address] <= data;
+        cell_q <= cells[address];  // in every clock: with an enable of its own, Quartus can't say what it reads during a write
+    end
 
     logic a, v;                 // the bits in the two cells
     logic next_a, next_v, out;  // the same after this access, and what a read returns
