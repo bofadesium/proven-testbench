@@ -67,7 +67,7 @@ pip install -r requirements.txt        # also installs Verilator 5 and Yosys
 python3 replay.py
 ```
 
-On a clean cloud machine with 4 cores, the setup took about 45 seconds and the replay 25.
+On a clean cloud machine with 4 cores, the setup took about 45 seconds and the replay about half a minute.
 
 **No model is called in the replay.** What comes from a live run with Nemotron starts with `recorded:`. The simulator and the proof
 checker aren't replayed. They run on your computer. There are four parts, and `python3 replay.py queue` shows only that one:
