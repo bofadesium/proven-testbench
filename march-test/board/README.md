@@ -46,5 +46,6 @@ To load it, follow the steps for the [decoder](../../testbench-agent/board/de2_1
 
 The fault is planted by the circuit in `../rtl/faulty_ram.sv`. The FPGA's own memory is fine.
 
-This was checked in simulation for all 1,024 settings of the switches that are used, on the source and on the circuit that
-Yosys builds from it. It hasn't been compiled in Quartus or run on a board yet.
+The lights and the displays were checked in simulation for all 1,024 settings of the switches that are used, on the source and
+on the circuit that Yosys builds from it. `march_board_tb.sv` is that simulation. The project hasn't been compiled in Quartus or
+run on a board yet.

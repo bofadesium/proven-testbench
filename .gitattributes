@@ -1,0 +1,2 @@
+# LF in every copy, also in one made with Git for Windows: the shell in WSL cannot run a script with CR LF.
+* text=auto eol=lf
