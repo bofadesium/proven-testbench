@@ -293,4 +293,4 @@ output on inputs that tell the formulas apart, and takes the formula that fits.
 | `designs/` | The circuits with their contracts, proven models or facts, and bugs |
 | `board/de2_115/`, `designs/lab9ALU/board/` | The decoder and the ALU on a DE2-115 board, each beside its answer key |
 
-`python3 -m unittest` runs the tests without calling a model.
+`python3 -m unittest` runs the tests without calling a model. `test_boards.py` goes through every switch setting of the two boards.
