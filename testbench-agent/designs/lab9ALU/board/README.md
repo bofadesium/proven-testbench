@@ -28,5 +28,5 @@ To load it, follow the steps for the [decoder](../../../board/de2_115/README.md#
 
 This was checked in simulation for all 65,536 settings of the switches that are used, on the source and on the circuit that
 Yosys builds from it. The lights and the displays are right for every one, and the two rows of LEDs differ for 8,192, all with
-the original ALU. The pins match the user manual of the board. It has not been compiled in Quartus or run on a board yet.
+the original ALU. The pins match the user manual of the board. It compiles in Quartus, but it has not run on a board yet.
 `lab9ALU_board_tb.sv` is the simulation, and `python3 -m unittest test_boards` in the agent's folder runs it.
