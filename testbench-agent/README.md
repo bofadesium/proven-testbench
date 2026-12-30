@@ -315,6 +315,7 @@ output on inputs that tell the formulas apart, and takes the formula that fits.
 | `replay.py`, `recorded/` | Demonstrations without an API key, and the recorded answers that they use |
 | `designs/` | The circuits with their contracts, proven models or facts, and bugs |
 | `board/de2_115/`, `designs/lab9ALU/board/` | The decoder and the ALU on a DE2-115 board, each beside its answer key |
+| `board/usb_check/` | Tries every switch setting on the real board, and compares it with the simulation |
 
 `python3 -m unittest` runs the tests without calling a model. `test_tricks.py` has those that try to fool the agent, and
 `test_boards.py` goes through every switch setting of the two boards.

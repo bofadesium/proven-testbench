@@ -109,4 +109,4 @@ Each request has the best test so far, the faults that AnTT says it overlooks, a
 | `ask_nemotron.py`, `nemotron_*.json` | Has Nemotron design tests, and every answer that it gave |
 | `rtl/`, `simulate.py` | The circuit, and running it in Verilator |
 | `check.py` | All of it except Nemotron |
-| [`board/`](board/README.md) | The demonstration for a DE2-115 board, not tried on a board yet |
+| [`board/`](board/README.md) | The demonstration for a DE2-115 board |

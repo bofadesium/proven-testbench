@@ -130,7 +130,10 @@ def main() -> None:
                            "hash, so that a board and a simulation on two computers can be compared")
     given = arguments.parse_args()
     folder = (given.folder or HERE / "build" / given.board).resolve()
-    quartus = given.quartus or Path(shutil.which("quartus_sh") or "quartus_sh").parent
+    found = shutil.which("quartus_sh", path=given.quartus and str(given.quartus))
+    if not found and given.only != "simulation":
+        arguments.error("quartus_sh isn't there. Give its folder with --quartus")
+    quartus = Path(found or "").parent
     defines = prepare(given.board, folder)
     results = []
     if given.only != "simulation":
