@@ -173,7 +173,7 @@ and runs only the random test.
 ### What a pass means
 
 - **The hardware counts too.** The agent tests the source and also the netlist that Yosys builds from it. So a circuit fails if
-  it is right only in a simulator, for example because of an `` `ifdef``. It also fails if nothing drives an output, or if two
+  it is right only in a simulator, for example because of an `` `ifdef ``. It also fails if nothing drives an output, or if two
   parts drive the same wire. A warning says if Yosys can't build the circuit, if the circuit uses something that only a
   simulator has, such as `$random`, or if it has other code for a macro that the test didn't set.
 - **Every version needs the same ports.** A version with a wider, narrower, missing or additional port isn't tested, and doesn't
