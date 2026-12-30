@@ -85,6 +85,7 @@ environment, which has Verilator, and its AnTT.
 cd march-test
 python3 check.py                                      # proves and simulates all tests of the table, without a model
 python3 check.py "up(w0) up(r0,w1) down(r1,w0,r0)"    # judges your own test
+python3 ../testbench-agent/replay.py ram              # judges Nemotron's answers in one of its runs again, one by one
 python3 -m unittest
 ```
 

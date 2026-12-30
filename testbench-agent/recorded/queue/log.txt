@@ -1,0 +1,23 @@
+# What `fifo8` has to do
+
+Before every rising edge of `clk` that follows a reset (`rst`):
+
+| Output | Has to be |
+|---|---|
+| `rd_data` | `written[reads]` when `!empty`, otherwise anything |
+| `full` | `writes - reads == 8` |
+| `empty` | `writes == reads` |
+
+- `writes` counts the edges so far at which `wr_en && !full`.
+- `reads` counts the edges so far at which `rd_en && !empty`.
+- `written` lists `wr_data` at each time that `writes` counts. `written[0]` is the first.
+
+fifo8_buggy.sv: all 2,000 random sequences of 100 steps pass
+AnTT's copy of the circuit does the same as the simulation
+nvidia/Nemotron-3.5-Super-VL found inputs that break the contract, for $0.002. The simulation confirms it:
+ edge  wr_en  wr_data  rd_en  rd_data  full  empty
+    1      1        0      0        -     0      1
+2-256      0        0      0        0     0      0
+  257      0        0      0        -     0      1
+At edge 257, empty has to be 0.
+exit 0 time 39s
