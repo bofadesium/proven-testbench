@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts AnTT, the proof checker of Anthropic's Rattle language, in tools/antt.
 #
-#   ./get_antt.sh               downloads Rattle's source code and builds AnTT, in about 20 minutes on 4 cores
+#   ./get_antt.sh               downloads Rattle's source code and builds AnTT, in about 5 minutes on 4 cores
 #   ./get_antt.sh ~/rattle      uses a copy of Rattle that you already have, and builds AnTT only if it isn't there yet
 #
 # To build, it needs git and Rust (https://rustup.rs).
@@ -31,7 +31,8 @@ for folder in rattle/build/cargo/x86_64-unknown-linux-musl rattle/build/cargo an
     [ ! -x "$antt" ] || break
 done
 if [ ! -x "$antt" ]; then
-    (cd "$rattle/antt" && cargo build --release -p antt)
+    # Rattle's own settings optimize across all of its parts, and then cargo needs 14 to 20 minutes
+    (cd "$rattle/antt" && CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p antt)
 fi
 
 rm -rf "$here/tools/antt"
