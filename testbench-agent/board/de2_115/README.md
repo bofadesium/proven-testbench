@@ -68,5 +68,5 @@ It also gives 31 to 57 warnings for each project. These are all expected:
 can use it too.
 
 This was checked in simulation for all 64 inputs and both circuits, on the source and on the circuit that Yosys builds from
-it. The pins match the user manual of the board. It has not run on a board yet.
+it. The pins match the user manual of the board. A real board gave [the same lights](../usb_check/README.md) for all of them.
 `dec138_board_tb.sv` is the simulation, and `python3 -m unittest test_boards` in the agent's folder runs it.

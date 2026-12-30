@@ -22,11 +22,15 @@ To load it, follow the steps for the [decoder](../../../board/de2_115/README.md#
 
 1. Put SW17, SW12 and SW0 up and all other switches down. The original ALU works out 0 - 1. The displays show 0, 1 and -1,
    which is right, but its overflow light LEDR6 is on. LEDR17 and LEDR16 are on too.
+
+   ![The original ALU on the board at 0 - 1. The digits show 0, 1 and -1. The ALU has its overflow light on, and its answer key has it off](on_board.jpg)
+
 2. Put SW11 up as well, for -32 - 1. The displays show 32, 1 and 31. The true answer is -33, which doesn't fit in 6 bits,
    and now the original leaves the overflow light off.
 3. Put SW17 down. The corrected ALU turns the overflow light on, as the key says, and LEDG8 replaces LEDR16.
 
 This was checked in simulation for all 65,536 settings of the switches that are used, on the source and on the circuit that
 Yosys builds from it. The lights and the displays are right for every one, and the two rows of LEDs differ for 8,192, all with
-the original ALU. The pins match the user manual of the board. It compiles in Quartus, but it has not run on a board yet.
+the original ALU. The pins match the user manual of the board. A real board gave
+[the same lights and digits](../../../board/usb_check/README.md) for every setting.
 `lab9ALU_board_tb.sv` is the simulation, and `python3 -m unittest test_boards` in the agent's folder runs it.

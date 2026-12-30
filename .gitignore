@@ -12,3 +12,6 @@ db/
 incremental_db/
 output_files/
 *.qws
+
+# What the check over USB builds
+testbench-agent/board/usb_check/build/

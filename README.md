@@ -15,6 +15,10 @@ It finds two real bugs in a calculator that was made for an FPGA board:
 - **The digits jump to the newest entry when the memory gets full.** The agent found this one. It isn't among the problems that
   the earlier project lists.
 
+This is the first bug on a real board, from a video:
+
+![The original ALU on the board at 0 - 1. The digits show 0, 1 and -1. The ALU has its overflow light on, and its answer key has it off](testbench-agent/designs/lab9ALU/board/on_board.jpg)
+
 The corrected ALU matches its proven answer key on every input. The corrected memory is proven right for every sequence of inputs.
 
 ## How it works
@@ -117,7 +121,7 @@ This takes one to two minutes and costs about 4 cents.
 
 ## Results
 
-Measured from 2026-12-26 to 2026-12-29. The pages of the [agent](testbench-agent/README.md#results) and the
+Measured from 2026-12-26 to 2026-12-30. The pages of the [agent](testbench-agent/README.md#results) and the
 [RAM tests](march-test/README.md#results) have the details.
 
 | What Nemotron did | How often it worked |
@@ -132,6 +136,15 @@ Measured from 2026-12-26 to 2026-12-29. The pages of the [agent](testbench-agent
 
 The proven answer keys found all 49 bugs in seven circuits, the ALU's own one and 48 planted ones, without a false alarm.
 
+**Three demonstrations run on a real DE2-115 board.** For all 66,688 settings of the switches, its lights and digits were the same
+as in the simulation. [They were set and read over the USB cable](testbench-agent/board/usb_check/README.md).
+
+These pictures are from the video too. A program plants 14 faults in the FPGA's memory, one after the other. Two tests look for
+them: MATS+, a short one from the literature, and one that Nemotron designed. A red light means that the test found the fault, and
+a green one that it didn't:
+
+![Fourteen faults planted on the board, one after the other. MATS+ finds 9 of them, and the test that Nemotron designed finds all 14](march-test/board/on_board.gif)
+
 **Nemotron may write down what it expects instead of what is on the page.** We changed 8 cells in a screenshot of the table in
 TI's [SN74HC138 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc138.pdf). Of 35 copies of that whole table, only 5 were
 right, and 12 had the real chip's table in all 8 cells. So the agent also has it read each row by itself, where nothing shows
@@ -142,8 +155,6 @@ what to expect. With that, the table was right in 4 of 4 runs.
 - **Only one table from a real datasheet has been tested**, and only as a clean screenshot. We don't know yet how well Nemotron
   copies a scanned or photographed page.
 - **The agent reads tables, not timing diagrams.** For a circuit with memory, you write the contract by hand.
-- **The board projects haven't run on a board.** All three work in simulation, and Quartus compiles them without errors,
-  fast enough for the board's clock.
 - **The circuits are small.** Without memory, a circuit can have at most 20 input bits. The two examples with memory store eight
   entries each.
 - **A proof covers only what the contract says**, so a person still has to check the contract.
