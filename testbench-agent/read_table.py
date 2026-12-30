@@ -1,6 +1,7 @@
 """Copies a function table from a picture, with Nemotron. It reads the picture several times, whole and line by line."""
 import json
 import re
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 from openai import OpenAIError
 
 from cell_check import EXPRESSION, check_cells
-from row_check import check_rows, plain, read_lines
+from row_check import check_rows, not_in_table, plain, read_lines
 from rules import RuleError, read_ports, uncommented
 from table import Doubt, MissingMeanings, Table, merge
 from token_factory import Nemotron, json_in, picture
@@ -54,6 +55,7 @@ class Reading:
     doubts: list[Doubt]  # the cells that weren't always read in the same way
     copies: int  # how many copies were compared
     unread: dict[int, str]  # the rows that couldn't be compared with their line of the picture, and what was read there
+    missing: Sequence[str] = ()  # what the picture has and the table doesn't
 
 
 def header_of(source: str) -> str:
@@ -113,11 +115,12 @@ def read_table(model: Nemotron, circuit: Path, image: Path, copies: int = 5) -> 
         raise answers[0]
     table, doubts, used = merge(tables)
     table, doubts, unread = check_rows(model, table, doubts, used, lines.result())
+    missing = not_in_table(table, lines.result())
     table, doubts, unread = check_cells(model, header_of(circuit.read_text()), image, table, doubts, used, unread, lines.result())
     table, doubts = work_out(model, circuit, image, table, doubts)
     if problem := table.problem():
         raise RuleError(f"the copies differ too much: {problem}")
-    return Reading(table, doubts, used, unread)
+    return Reading(table, doubts, used, unread, missing)
 
 
 def work_out(model: Nemotron, circuit: Path, image: Path, table: Table, doubts: list[Doubt]) -> tuple[Table, list[Doubt]]:

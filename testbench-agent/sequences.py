@@ -93,7 +93,7 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
     applied = [own(f"rule_{number}") for number in range(1, len(contract.rules) + 1)]
     whole = {(number, name): own(f"rule_{number}_{name}") for number, rule in enumerate(contract.rules)
              for name, e in rule.then.items() if can_be_cut(contract, e, contract.ports[name].bits)}
-    lines = [f"// Checks {contract.name} against its contract.", "module testbench;", f"    logic {clock} = 0, {reset};",
+    lines = [f"// Checks {contract.name} against its contract.", "module testbench;", f"    logic {clock} = 0, {reset} = {1 - active};",
              *(f"    {declared(port)};" for port in ports),
              *(f"    {declared(port, port.name + '_wanted')};" for port in contract.outputs), "",
              f"    {contract.name} {circuit} ({wires});", ""]
@@ -106,7 +106,7 @@ def testbench(contract: ClockedContract, inside: dict[str, str] = {}) -> str:
               f"    int {file}, {line} = 0;", f"    bit {show};", "", "    initial begin",
               f'        if (!$value$plusargs("inputs=%s", {name_of_file})) $fatal(1, "there is no +inputs=FILE");',
               f'        {show} = $test$plusargs("show") != 0;', f'        {file} = $fopen({name_of_file}, "r");',
-              f'        while ($fscanf({file}, "%b %b", {reset}, {word}) == 2) begin',
+              "        #1;  // so that a reset which doesn't wait for the clock has an edge", f'        while ($fscanf({file}, "%b %b", {reset}, {word}) == 2) begin',
               *([f"            {{{inputs}}} = {word};"] if inputs else []), "            #1;",
               f'            if ({show}) $display("SHOW %b{" %0d" * len(inside)}", '
               f"{', '.join([f'{{{outputs}}}', *(f'{{{circuit}.{path}}}' for path in inside.values())])});",
@@ -150,7 +150,7 @@ class Tester:
         self.contract, self.inside, self.folder = contract, inside, tempfile.TemporaryDirectory()
 
         def command(inside):
-            bench, top, self.mark = sealed(testbench(contract, inside))
+            bench, top, self.mark = sealed(testbench(contract, inside), source)
             return build(Path(self.folder.name), source, bench, top=top)
 
         try:

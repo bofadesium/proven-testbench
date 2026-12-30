@@ -28,7 +28,7 @@ import antt
 import sequences
 from clocked import ClockedContract
 from invariant import Induction, facts_in, find_facts
-from netlist import Circuit, NetlistError, as_built
+from netlist import Circuit, NetlistError, as_built, left_out
 from read_table import Reading, read_table
 from rules import Contract, RuleError, check_keys, check_size, read_ports, uncommented
 from simulate import set_at_once, simulate, testbench
@@ -68,8 +68,15 @@ def load_contract(path: Path, source: str) -> Contract | ClockedContract:
     if "clock" in data:
         return ClockedContract(source, data)
     check_keys(data, "rules ports" if "rules" in data else "columns rows meanings ports", "the contract")
-    contract = (Contract(name, inputs, outputs, data["rules"]) if "rules" in data
-                else Table.from_json(name, inputs, outputs, data).contract())
+    if "rules" in data:
+        contract = Contract(name, inputs, outputs, data["rules"])
+    else:
+        table = Table.from_json(name, inputs, outputs, data)
+        for column in data["columns"]:
+            check_keys(column, "heading signal when", f"column {column['heading']!r}")
+        if table.notes:  # Nemotron's answers may differ from the table that a person then approves, but not that table
+            raise RuleError(f"{path} doesn't say clearly what it means. {' '.join(table.notes)}")
+        contract = table.contract()
     problem = contract.problem()
     if problem:
         raise RuleError(problem)
@@ -101,16 +108,15 @@ def other_ports(source: str, wanted: tuple) -> str:
     return ""
 
 
-def conflicting(wire: str) -> str:
-    return f"several parts of the circuit drive {wire} at once. A simulation may show the value of only one of them"
-
-
-def mention(contract: Contract | ClockedContract) -> None:
-    """Names the inputs that a contract leaves out, because a table may have lost a column."""
-    if contract.unused():
-        names = ", ".join(contract.unused())
-        print(f"Note: the contract doesn't mention the input{'s' * (len(contract.unused()) > 1)} {names}. "
-              "So the outputs have to be the same whatever is there.")
+def gaps(contract: Contract | ClockedContract) -> list[str]:
+    """Names the inputs that a contract leaves out, because a table may have lost a column, and rules without any input."""
+    notes, unused, idle = [], contract.unused(), contract.idle() if isinstance(contract, Contract) else []
+    if unused:
+        notes.append(f"Note: the contract doesn't mention the input{'s' * (len(unused) > 1)} {', '.join(unused)}. "
+                     "So the outputs have to be the same whatever is there.")
+    for number in idle:
+        notes.append(f"Note: no input meets the condition of {'row' if contract.rows else 'rule'} {number}, so it says nothing.")
+    return notes
 
 
 def describe(reading: Reading, asked: int) -> str:
@@ -118,7 +124,8 @@ def describe(reading: Reading, asked: int) -> str:
     table, compared = reading.table, len(reading.table.rows) - len(reading.unread)
     lines = [table.markdown(reading.doubts, reading.unread), "",
              f"{reading.copies} of {asked} copies had the same columns and rows, and each cell shows their most common text.",
-             f"{compared} of {len(table.rows)} rows were also read by themselves, which counts more than the copies."]
+             f"{compared} of {len(table.rows)} rows were also read by themselves, which counts more than the copies.",
+             *reading.missing, *table.notes, *gaps(table.contract())]
     for doubt in reading.doubts:
         votes = ", ".join(f"{text!r} (`{meaning}`) {f'{count} times' if count > 1 else 'once'}"
                           for text, meaning, count in doubt.votes)
@@ -189,6 +196,11 @@ def renamed(path: Path, name: str) -> str:
     return source
 
 
+def other_code(path: Path, source: str) -> list[str]:
+    macros = left_out(source)
+    return [f"{path.name} has other code for when {' or '.join(macros)} is defined, and that wasn't tested."] if macros else []
+
+
 def test_and_prove(contract: ClockedContract, path: Path, facts: Path | None, attempts: int, out: Path) -> bool:
     """Tests a circuit with memory on random sequences. If they pass, it looks for a proof about all sequences.
 
@@ -197,7 +209,7 @@ def test_and_prove(contract: ClockedContract, path: Path, facts: Path | None, at
     source = renamed(path, contract.name)
     built = as_built(source, contract.name)
     if built.conflict:
-        print(f"\n{path.name}: fails, because {conflicting(built.conflict)}")
+        print(f"\n{path.name}: fails, because {built.conflict}")
         return False
     try:
         circuit, problem = Circuit(source, contract.name, contract.clock), None
@@ -225,11 +237,11 @@ def test_and_prove(contract: ClockedContract, path: Path, facts: Path | None, at
                         again = other.test()
             if again and again.failing:
                 result, failure, passed, where = again, again.failure, False, "as Yosys builds it for hardware, "
-            elif not again:
+            elif built.problem or not again:
                 built.problem = built.problem or "Verilator can't run the netlist that Yosys builds"
                 print(f"Warning: {built.problem}. So only its source was tested, and not what hardware would do.")
         print(f"{path.name}: {where}{result}" + (". This is the shortest one that was found:" if failure else ""))
-        for note in result.notes if passed else ():
+        for note in [*result.notes, *other_code(path, source)] if passed else ():
             print(f"Warning: {note}")
         if passed and attempts:
             passed = False
@@ -266,7 +278,7 @@ def prove(induction: Induction, path: Path, source: str, tester: sequences.Teste
         findings, origin = search.findings[-1], f"that {MODEL} found for ${search.cost:.3f}"
     if findings.proven:
         (out / f"{path.stem}-facts.antt").write_text("\n".join(findings.kept) + "\n")
-        print(f"{path.name}: proven right for every sequence of inputs, from the {len(findings.kept)} facts {origin}"
+        print(f"{path.name}: proven right for every sequence of inputs, from the {counted(len(findings.kept), 'fact')} {origin}"
               + (". That is about AnTT's copy, which couldn't be compared with the circuit" if reason else ""))
     else:
         print(f"{path.name}: no proof was found, which doesn't have to mean that the circuit is wrong\n{findings.objection}")
@@ -278,7 +290,7 @@ def test_all_inputs(contract: Contract, path: Path, key: list[int]) -> bool:
     source = renamed(path, contract.name)
     built = as_built(source, contract.name)
     if built.conflict:
-        print(f"{path.name}: fails, because {conflicting(built.conflict)}")
+        print(f"{path.name}: fails, because {built.conflict}")
         return False
     try:
         result = simulate(contract.name, contract.inputs, contract.outputs, source, key, built.verilog)
@@ -294,6 +306,8 @@ def test_all_inputs(contract: Contract, path: Path, key: list[int]) -> bool:
     if built.divides and not result.failures:
         print(f"Warning: {path.name} divides by a value that isn't constant. A division by 0 gives 0 here, and may give "
               "something else in hardware.")
+    for note in other_code(path, source) if not result.failures else ():
+        print(f"Warning: {note}")
     return not result.failures
 
 
@@ -344,12 +358,13 @@ def main() -> bool:
         (out / "contract.md").write_text(contract.markdown())
         (out / "testbench.sv").write_text(sequences.testbench(contract))
         print(contract.markdown(), end="")
-        mention(contract)
+        print("".join(f"{note}\n" for note in gaps(contract)), end="")
         for circuit in versions:
             passed &= test_and_prove(contract, circuit, args.facts, 0 if args.unproven else args.attempts, out)
         return passed
 
-    mention(contract)
+    if args.contract:  # a table that was just copied had them before the question
+        print("".join(f"{note}\n" for note in gaps(contract)), end="")
     key = contract.expected() if args.unproven else proven_key(contract, args.model, args.attempts, out)
     if key is None:
         raise SystemExit("There is no proven answer key, so no circuit was tested.")

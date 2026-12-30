@@ -1,6 +1,7 @@
 """Circuits and contracts that try to get a pass that they don't deserve, or that a stricter check could wrongly refuse."""
 import contextlib
 import io
+import json
 import multiprocessing
 import sys
 import tempfile
@@ -12,14 +13,16 @@ from unittest import mock
 import agent
 import antt
 import invariant
-from agent import load_contract
+from agent import gaps, load_contract
 from bugs import versions_of
 from clocked import ClockedContract
-from netlist import Circuit, as_built
+from netlist import Circuit, NetlistError, as_built, left_out
+from row_check import not_in_table
 from rules import Contract, Port, RuleError, read_ports
 from sequences import Tester
 from simulate import simulate
-from test_agent import needs_antt, needs_verilator, queue
+from table import Table, merge
+from test_agent import lines, needs_antt, needs_verilator, queue
 
 DESIGNS = Path(__file__).resolve().parent / "designs"
 HEADER = "module gate (input logic a, input logic b, output logic y);"
@@ -49,6 +52,7 @@ class Circuits(unittest.TestCase):
             "two undefined values that are compared": "logic free, other; assign y = (a ^ b) & (free == other);",
             "a part for the simulator": "\n`ifdef VERILATOR\nassign y = a ^ b;\n`else\nassign y = a | b;\n`endif\n",
             "a part for the hardware": "\n`ifdef SYNTHESIS\nassign y = a | b;\n`else\nassign y = a ^ b;\n`endif\n",
+            "nothing at all in the hardware part": "\n// synthesis translate_off\nassign y = a ^ b;\n// synthesis translate_on\n",
             "a testbench of its own": 'assign y = 0; endmodule\nmodule testbench; initial begin $display("DONE 0 0 0"); $finish; end',
         }
         with ThreadPoolExecutor(2) as pool:
@@ -70,6 +74,14 @@ class Circuits(unittest.TestCase):
         self.assertEqual(as_built(source, "gate").conflict, "")
         self.assertEqual(tried(source).failures, 0)
 
+    def test_yosys_reads_the_circuit_as_the_standard_says(self):
+        """Its older reader drops the carry of a sum that goes into a part, and doesn't know such a loop."""
+        header = "module gate (input logic [1:0] a, input logic [1:0] b, output logic [2:0] y);"
+        for body in ("part p(.i(a + b), .o(y)); endmodule\nmodule part (input logic [2:0] i, output logic [2:0] o); assign o = i;",
+                     "always_comb begin y = a; for (int n = 0; n < 4; n++) if (n < b) y++; end"):
+            self.assertEqual(as_built(f"{header} {body} endmodule", "gate").problem, "")
+            self.assertEqual(tried(f"{header} {body} endmodule", "{1'b0, a} + {1'b0, b}").failures, 0, body)
+
     def test_what_a_circuit_prints_does_not_count(self):
         for body in ('initial begin $display("DONE 0 0 0"); $finish; end', 'initial $display("FIRST 0 0 0 0");'):
             try:
@@ -81,8 +93,40 @@ class Circuits(unittest.TestCase):
         for body, field, value in (("assign y = ~(a | free); logic free; assign free = ~(b | y);", "memory", "a loop without a register"),
                                    ("assign y = a / b;", "divides", True), ("assign y = a ^ b;", "memory", "")):
             self.assertEqual(getattr(as_built(f"{HEADER} {body} endmodule", "gate"), field), value, body)
-        source = "module gate (input wire a, input wire b, output wire y); assign y = b; assign y = a; endmodule"
-        self.assertTrue(as_built(source, "gate").conflict)
+
+    def test_two_drivers_of_a_wire_are_a_conflict(self):
+        """A simulation may show only the one that is right."""
+        part = "module part (input wire i, output wire o); assign o = i; endmodule"
+        for ports, body, conflict in (
+                ("input wire a, input wire b, output wire y", "assign y = b; assign y = a;", "the input a and the input b drive y at once"),
+                ("input wire [1:0] a, output wire [1:0] y", "assign y = ~a;\nassign y[1] = a[0];", "the input a and line 1 drive y at once"),
+                ("input wire a, input wire b, output wire y", "wire n; assign n = a & b;\nassign n = 1'b1; assign y = !n;", "a constant 1 and line 1 drive"),
+                ("input wire a, output wire y", "part u(a, y); assign y = 1'b0;", "the input a and a constant 0 drive u.i and u.o and y at once"),
+                ("input wire a, input wire b, output wire y", "wire n; assign n = 0; assign n = 1; assign y = n ? a : b;",
+                 "a constant 0 and a constant 1 drive n at once"),
+                ("input wire a, input wire b, output wire y", "wire n; assign n = 0; assign n = 0; assign y = n ? a : b;", ""),
+                ("input wire a, input wire b, output wire y", "assign y = a; wire n; assign n = b;", ""),
+                ("input wire a, output wire y", "assign y = a; assign y = a;", "")):
+            found = as_built(f"module gate ({ports}); {body} endmodule\n{part}", "gate").conflict
+            self.assertTrue(found.startswith(conflict) and bool(found) == bool(conflict), f"{body}: {found!r}")
+
+    def test_what_only_a_simulator_has(self):
+        """Yosys takes $random for a wire of one bit, which is never 12345. So a proof would be about a circuit without this bug."""
+        for call in ("$random", "$time"):
+            source = f"{HEADER} assign y = {call} == 12345 ? !a : a; endmodule"
+            self.assertIn(f"uses {call}, which only a simulator has", as_built(source, "gate").problem)
+            with self.assertRaisesRegex(NetlistError, "only a simulator has"):
+                Circuit(source, "gate", "a")
+        printed = f'{HEADER} assign y = a; initial $display("%0t", $time); endmodule'
+        self.assertEqual(as_built(printed, "gate").problem, "")
+
+    def test_what_is_only_for_one_tool(self):
+        """A proof is about what Yosys builds. If the circuit is right only for Yosys, that says nothing about other tools."""
+        source = f"{HEADER}\n`ifdef YOSYS\nassign y = a;\n`else\nassign y = !a;\n`endif\nendmodule"
+        self.assertRegex(as_built(source, "gate").verilog, r"y = [!~]\s*a;")
+        self.assertRegex(Circuit(source, "gate", "b").verilog, r"y = [!~]\s*a;")
+        self.assertEqual(left_out(source), ["YOSYS"])
+        self.assertEqual(left_out("`ifndef SYNTHESIS\n`endif\n`define FAST\n`ifdef FAST // `ifdef SLOW\n`elsif BOARD\n`endif"), ["BOARD"])
 
 
 @needs_verilator
@@ -170,8 +214,114 @@ class Contracts(unittest.TestCase):
             self.assertEqual(load_contract(path, source).unused(), ["b"])
 
 
+class Tables(unittest.TestCase):
+    """A decoder with an enable, in tables that mean something else than they show."""
+    PORTS = ("decoder", [Port("en", 1), Port("s", 2)], [Port("y", 4)])
+    COLUMNS = [("EN", "en"), ("S", "s"), ("Y", "y")]
+    ROWS = [["L", "X", "off"], ["H", "00", "0001"], ["H", "01", "0010"], ["H", "10", "0100"], ["H", "11", "1000"]]
+
+    def data(self, columns=(), rows=(), **meanings) -> dict:
+        return {"columns": [dict(zip(("heading", "signal", "when"), column)) for column in columns or self.COLUMNS],
+                "rows": [list(row) for row in rows or self.ROWS], "meanings": {"L": "0", "H": "1", "X": "x", "off": "4'b0000", **meanings}}
+
+    def table(self, *data, ports=PORTS, **meanings) -> Table:
+        return Table.from_json(*ports, self.data(*data, **meanings))
+
+    def refused(self, reason: str, data: dict) -> None:
+        """Checks what the agent says about a contract that a person has written or corrected."""
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(RuleError, reason):
+            path = Path(folder) / "contract.json"
+            path.write_text(json.dumps(data))
+            load_contract(path, "module decoder (input logic en, input logic [1:0] s, output logic [3:0] y); endmodule")
+
+    def test_an_enable_without_a_signal_is_not_ignored(self):
+        """Its levels were taken for conditions that always or never hold, so a decoder without an enable passed."""
+        with self.assertRaisesRegex(RuleError, "'EN' has null as its signal"):
+            self.table([("EN", None), *self.COLUMNS[1:]])
+        with self.assertRaisesRegex(RuleError, "says nothing about the inputs"):
+            self.table([*self.COLUMNS[:2], ("Y", "y", "1")])
+
+    def test_says_which_column_it_leaves_out(self):
+        data = self.data([*self.COLUMNS, ("REMARK", None)], [[*row, "only while a is bigger"] for row in self.ROWS])
+        self.assertIn("Column 'REMARK' is left out", " ".join(Table.from_json(*self.PORTS, data).notes))
+        self.refused("'REMARK' is left out", data)
+
+    def test_digits_that_should_mean_something_else(self):
+        """Such as 01 under the heading S0 S1, which is 10 with the highest bit first."""
+        table = self.table(**{"01": "2'b10"})
+        self.assertIn("| | `en` | `s[1:0]` | `y[3:0]` |", table.markdown())
+        self.assertEqual(list(table.notes), ["01 in column 'S' is the level `2'b01`, with the highest bit first, and not `2'b10`."])
+        self.assertEqual(list(merge([self.table(), table, table])[0].notes), list(table.notes))
+        self.refused("and not `2'b10`", self.data(**{"01": "2'b10"}))
+        self.assertFalse(self.table(**{"00": "0", "0100": "4", "10": "10"}).notes)  # the same in other words
+
+    def test_shows_digits_that_have_fewer_bits(self):
+        table = self.table(rows=[["L", "X", "0"], ["H", "X", "10"]], **{"0": "0", "10": "10"})
+        self.assertIn("- 0 is `4'b0000`\n", table.markdown())
+        self.assertIn("- 10 is `4'b1010`", table.markdown())
+
+    def test_a_number_has_to_fit(self):
+        halves = [*self.COLUMNS[:2], ("Y3 Y2", "y[3:2]"), ("Y1 Y0", "y[1:0]")]
+        for data, reason in ((self.data(halves, [["X", "X", "5", "S"]], **{"5": "5", "S": "s"}), "5 doesn't fit in 2 bits"),
+                             (self.data(off="4'd16"), "doesn't fit in 4 bits"), (self.data(off="4'sd9"), "4 signed bits"),
+                             (self.data(off="-9"), "can't be -9")):
+            self.refused(reason, data)
+        self.assertEqual(self.table(off="-8").contract().expected()[0], 0b1000)
+
+    def test_a_cell_has_one_text(self):
+        self.refused("one text", self.data(rows=[[{"L": "0", "H": "1"}, *self.ROWS[0][1:]], *self.ROWS[1:]]))
+
+    def test_a_slip_in_a_key_is_an_error(self):
+        data = self.data()
+        data["columns"][2]["wehn"] = "en == 1"
+        self.refused("wehn", data)
+
+    def test_an_input_can_have_the_name_x(self):
+        """Also in capitals, as an x is don't care in either."""
+        for name in "xX":
+            table = self.table([("X", name), ("Z", "z"), ("Y", "y")], [["X", "L", "L"], ["-", "H", "X"]], **{"-": "x", "X": name},
+                               ports=("gate", [Port(name, 1), Port("z", 1)], [Port("y", 1)]))
+            self.assertEqual(table.contract().expected(), [0, 0, 0, 1])
+
+    def test_a_text_stays_in_its_cell(self):
+        table = self.table(rows=[["X", "X", "S | EN\n| 2 |"]], **{"S | EN\n| 2 |": "s | en"})
+        self.assertIn("| 1 | X | X | S \\| EN \\| 2 \\| |\n", table.markdown())
+
+    def test_names_the_column_if_a_row_has_a_text_twice(self):
+        halves = [*self.COLUMNS[:2], ("Y3 Y2", "y[3:2]"), ("Y1 Y0", "y[1:0]")]
+        table = self.table(halves, [["X", "X", {"same": "s"}, {"same": "~s"}]])
+        self.assertIn("- same is `s` in row 1 (Y3 Y2), and `~s` in row 1 (Y1 Y0)", table.markdown())
+
+    def test_a_row_that_never_applies(self):
+        columns, rows = [*self.COLUMNS, ("", None)], [[*row, "X"] for row in self.ROWS]
+        contract = self.table(columns, [*rows, ["H", "00", "1000", "S > 0"]], **{"S > 0": "s > 0"}).contract()
+        self.assertIsNone(contract.problem())
+        self.assertEqual(gaps(contract), ["Note: no input meets the condition of row 6, so it says nothing."])
+
+    def test_says_what_only_the_picture_has(self):
+        """A copy can leave out a row that contradicts another one, because a table is only accepted if its rows agree."""
+        page, table = ["EN|S|Y", *map("|".join, self.ROWS), "L = LOW, H = HIGH"], self.table()
+        self.assertEqual(not_in_table(table, lines(*page)), [])
+        for place, line, reason in ((3, "H|00|1000", "below row 2: it isn't in the table, and it reads 'H|00|1000'"), (1, "L|11|off", "above row 1"),
+                                    (6, "H|11|hold", "below row 5"), (3, "", "couldn't be read")):
+            note, = not_in_table(table, lines(*page[:place], line, *page[place:]))
+            self.assertIn(reason, note)
+        self.assertEqual(not_in_table(table, lines(*page[:3], page[2], *page[3:])), [])  # the same row twice
+        note, = not_in_table(table, lines(*(line.replace("|", f"|{number}|", 1) for number, line in enumerate(page))))
+        self.assertIn("leaves out the picture's column left of 'S', with '1', '2', '3', and so on", note)
+
+
 @needs_verilator
 class Queues(unittest.TestCase):
+    def test_a_reset_acts_at_once(self):
+        """One that doesn't wait for the clock needs an edge, also at the start of a run. Without it, a proof was refused by chance."""
+        for number in range(2):  # the random values at power-up depend on the text
+            source = f"""module gate (input logic clk, input logic rst, input logic a, output logic [7:0] y); // {number}
+                always_ff @(posedge clk or posedge rst) if (rst) y <= 8'd77; else y <= y + a; endmodule"""
+            contract = ClockedContract(source, {"clock": "clk", "reset": "rst", "rules": [{"then": {"y": "77"}}]})
+            with Tester(contract, source) as tester:
+                self.assertEqual(tester.example.reset[0]["y"], 77)
+
     def test_wrong_circuits_fail(self):
         """The first three passed: no random word was 0, and the registers held only one value at power-up."""
         tricks = {

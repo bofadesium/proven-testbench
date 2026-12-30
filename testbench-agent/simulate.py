@@ -1,8 +1,8 @@
 """Runs a circuit in Verilator on every input, and compares it with an answer key."""
+import hashlib
 import importlib.util
 import os
 import re
-import secrets
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -216,12 +216,14 @@ def build(folder: Path, source: str, bench: str, undefined: str = "", top: str =
     return [f"build/V{top}"]
 
 
-def sealed(bench: str) -> tuple[str, str, str]:
+def sealed(bench: str, source: str) -> tuple[str, str, str]:
     """Gives a testbench a name and a mark for its lines that a circuit can't know. Returns it with both.
 
-    So a module in the circuit's file can't stand in for the testbench, and what the circuit prints doesn't count.
+    So a module in the circuit's file can't stand in for the testbench, and what the circuit prints doesn't count. They come
+    from the text of both, and not from chance, because the simulator's random values depend on the name.
     """
-    top, mark = f"testbench_{secrets.token_hex(8)}", secrets.token_hex(8)
+    code = hashlib.sha256((bench + source).encode()).hexdigest()
+    top, mark = f"testbench_{code[:16]}", code[16:32]
     return re.sub(r"\bmodule testbench\b", f"module {top}", bench).replace('$display("', f'$display("{mark} '), top, mark
 
 
@@ -232,7 +234,7 @@ def own_lines(printed: str, mark: str) -> str:
 
 def run(source: str, bench: str, key: list[int] = (), undefined: str = "", runs: list[list[str]] = [[]]) -> list[str]:
     """Builds a circuit with a testbench, and returns what the testbench prints in each run, by the options of the runs."""
-    bench, top, mark = sealed(bench)
+    bench, top, mark = sealed(bench, source)
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         (folder / "key.hex").write_text("".join(f"{entry:x}\n" for entry in key))

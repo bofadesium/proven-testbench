@@ -55,7 +55,7 @@ TABLE = {
     "meanings": {"H": "1", "L": "0", "X": "x"},
 }
 KEY = [0b1110, 0b1101, 0b1011, 0b0111] + [0b1111] * 4
-OPERANDS = ["a", "b", "c", "a[2]", "b[3:1]", "4'd9", "2'b10", "7", "1'b1", "3'sd5", "{a, c}", "{b[0], a[3:2]}",
+OPERANDS = ["a", "b", "c", "a[2]", "b[3:1]", "4'd9", "2'b10", "7", "1'b1", "3'sb101", "{a, c}", "{b[0], a[3:2]}",
             "$signed(a)", "$signed(b)", "$signed({c, a})", "$signed(c)"]
 SIGNS = ["+", "-", "&", "|", "^", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "~", "!", "<<", ">>"]
 needs_verilator = unittest.skipUnless(shutil.which(verilator()[0]), "Verilator is not installed")
@@ -251,7 +251,7 @@ class Tables(unittest.TestCase):
         table = Table.from_json(*GATE, data)
         self.assertEqual(table.contract().expected(), KEY)
         self.assertEqual(Table.from_json(*GATE, table.to_json()).contract().expected(), KEY)
-        self.assertIn("- H is `1` in row 1, 2, 3, 4, 5, and `0` in row 5", table.markdown())
+        self.assertIn("- H is `1` in row 1, 2, 3, 4, 5, and `0` in row 5 (Y3)", table.markdown())
 
     def test_accepts_other_ways_to_say_the_same(self):
         """Digits need no meaning, ports may be in the wrong case, and a column that only has names is left out."""

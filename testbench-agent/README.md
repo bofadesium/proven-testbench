@@ -124,9 +124,11 @@ parameters. Afterwards `out/NAME` has the contract, a testbench, what was proven
 python3 agent.py CIRCUIT.sv --table TABLE.png
 ```
 
-It shows the table that it read and asks for your approval. A question mark follows a cell that wasn't always read in the same
-way, and the number of a row that couldn't be compared with the picture. The lines below the table say what was read there. If a
-cell is wrong, say no, correct `out/NAME/contract.json`, and pass that file with `--contract`.
+It shows the table that it read and asks for your approval. Below each heading is what the column stands for, such as `sel[1:0]`,
+whose highest bit comes first. A question mark follows a cell that wasn't always read in the same way, and the number of a row
+that couldn't be compared with the picture. The lines below the table say what was read there. They also name what is missing: a
+line or a column of the picture that isn't in the table, an input that the table doesn't mention, and a row that no input meets.
+If something is wrong, say no, correct `out/NAME/contract.json`, and pass that file with `--contract`.
 
 The agent tries every input in two different orders, and with up to 8 input bits also every input after every other one. Undefined
 values are 0, then 1, then random in 16 runs. So a circuit fails if an output that the contract gives is undefined, or if a latch
@@ -171,11 +173,14 @@ and runs only the random test.
 ### What a pass means
 
 - **The hardware counts too.** The agent tests the source and also the netlist that Yosys builds from it. So a circuit fails if
-  it is right only in a simulator, for example because of an `` `ifdef``, or if nothing drives an output. If Yosys can't build the
-  circuit, a warning says that only the source was tested.
+  it is right only in a simulator, for example because of an `` `ifdef``. It also fails if nothing drives an output, or if two
+  parts drive the same wire. A warning says if Yosys can't build the circuit, if the circuit uses something that only a
+  simulator has, such as `$random`, or if it has other code for a macro that the test didn't set.
 - **Every version needs the same ports.** A version with a wider, narrower, missing or additional port isn't tested, and doesn't
   count as passed. A copied table's `contract.json` also lists the `ports` that it was approved for. You can add
   `"ports": {"a": 4, "y": 1}` to a contract of your own, with the number of bits of each port.
+- **A contract says what it shows.** The agent refuses one that it could only guess at. Examples are a column without a signal
+  or a condition, a number that doesn't fit, a misspelled key, and `01` with the meaning `2'b10`.
 - **For scripts:** the exit status is 0 only if every circuit passed, and was proven unless you used `--unproven`.
 - **What can still get past the random test:** a bug that needs a rare word or a long wait. Only the proof covers that.
 

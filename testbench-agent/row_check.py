@@ -122,6 +122,35 @@ def check_rows(model: Nemotron, table: Table, doubts: list[Doubt], copies: int,
             {r: line.tries[0] if line else "" for r, (line, cells) in enumerate(found) if cells is None})
 
 
+def not_in_table(table: Table, lines: list[Line]) -> list[str]:
+    """Says what the picture has and the table doesn't, such as a row that contradicts another one.
+
+    A copy may leave such a row out, because a table is only accepted if its rows agree.
+    """
+    rows, notes = [[plain(cell.text) for cell in row] for row in table.rows], []
+    found, names = match(rows, lines)
+    columns = len(rows[0]) + (names is not None)
+    if names is not None:
+        place = f"left of {table.columns[names].heading!r}" if names < len(table.columns) else "on the right"
+        parts = [line.tries[0].split("|") for line, _ in found if line]
+        texts = list(dict.fromkeys(part[names].strip() for part in parts if len(part) == columns))
+        some = ", ".join(map(repr, texts[:3])) + ", and so on" * (len(texts) > 3)
+        notes.append(f"The table leaves out the picture's column {place}{f', with {some}' if texts else ''}. "
+                     "That is right only if it just names the rows.")
+    numbers = {id(line): number for number, (line, _) in enumerate(found, 1) if line}
+    known, last, above = {text for row in rows for text in row if text}, max(numbers.values(), default=0), 0
+    for line in lines:
+        above = numbers.get(id(line), above)  # the row of the table that is above this line
+        tries = [answer.split("|") for answer in line.tries]
+        cells = [cells_in([*map(plain, parts)], rows[0], known, names) for parts in tries]
+        like_a_row = any(cells) or above and (above < last or columns in map(len, tries))  # a note below the table isn't
+        if like_a_row and id(line) not in numbers and not any(one and list(one) in rows for one in cells):
+            read = f"reads {line.tries[0]!r}" if line.tries[0] else "couldn't be read"
+            notes.append(f"Not sure about the picture's line {f'below row {above}' if above else 'above row 1'}: "
+                         f"it isn't in the table, and it {read}.")
+    return notes
+
+
 def match(rows: list[list[str]], lines: list[Line]) -> tuple[list[tuple[Line | None, list[str] | None]], int | None]:
     """Finds the line for each row and the cells that it has. Also returns the place of a column that only the
     picture has, with names for the rows.

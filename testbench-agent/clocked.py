@@ -6,7 +6,7 @@ of them. A queue of eight words, for example, is full when it has taken in eight
 import random
 
 from clauses import Clauses, spelled
-from rules import Port, Rule, RuleError, check, check_keys, check_output, evaluate, names_in, parse, read_ports
+from rules import Port, Rule, RuleError, check, check_keys, check_output, evaluate, in_cell, names_in, parse, read_ports
 
 SAMPLES = 1000  # random moments on which a rule is tried that compares an output with itself
 
@@ -110,7 +110,7 @@ class ClockedContract:
             cases = [f"`{rule['then'][port.name]}`" + (f" when `{rule['when']}`" if "when" in rule else "") for rule in rules]
             if all("when" in rule for rule in rules):
                 cases.append("otherwise anything")
-            lines.append(f"| `{port.name}` | {', '.join(cases)} |")
+            lines.append(f"| `{port.name}` | {in_cell(', '.join(cases))} |")
         lines.append("")
         for name, (_, when) in self.counts.items():
             lines.append(f"- `{name}` counts the {'steps' if self.clocks > 1 else 'edges'} so far at which `{when}`.")

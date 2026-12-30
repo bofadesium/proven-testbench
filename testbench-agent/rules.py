@@ -57,7 +57,9 @@ def parse(text: str, ports: dict[str, Port]) -> tuple:
                 raise RuleError(f"{match[0].strip()!r} in {text!r} has a digit that doesn't go with '{base}") from None
             if not bits:
                 raise RuleError(f"{match[0].strip()!r} in {text!r} has no bits")
-            tokens.append(("number", number % 2 ** bits, bits, bool(s)))
+            if number >= 2 ** bits or s and base == "d" and number > 2 ** (bits - 1):  # -4'sd8 is the usual way to write -8
+                raise RuleError(f"{match[0].strip()!r} in {text!r} doesn't fit in {bits} {'signed ' if s else ''}bit{'s' * (bits > 1)}")
+            tokens.append(("number", number, bits, bool(s)))
         elif decimal:
             tokens.append(("number", int(decimal), 32, True))
         elif name == "$signed":
@@ -331,8 +333,9 @@ def names_in(e) -> set[str]:
 
 def check_output(name: str, e: tuple, bits: int) -> None:
     """Refuses a number that the output can't show. Its lowest bits alone could match by accident."""
-    if e[0] == "number" and e[1] >= 2 ** bits:
-        raise RuleError(f"{name} has {bits} bit{'s' * (bits > 1)} and can't be {e[1]}")
+    value = e[1] if e[0] == "number" else -e[1][1] if e[0] == "-" and len(e) == 2 and e[1][0] == "number" else 0
+    if not -2 ** (bits - 1) <= value < 2 ** bits:
+        raise RuleError(f"{name} has {bits} bit{'s' * (bits > 1)} and can't be {value}")
 
 
 def check_keys(data: dict, known: str, what: str) -> None:
@@ -342,12 +345,17 @@ def check_keys(data: dict, known: str, what: str) -> None:
         raise RuleError(f"{what} can't have {', '.join(map(repr, unknown))}. It can have {', '.join(known.split())}")
 
 
-class Contract:
-    """A module's ports and its rules."""
+def in_cell(text: str) -> str:
+    """A text for a cell of a Markdown table, in which a line break or a | would start another cell."""
+    return " ".join(text.split()).replace("|", "\\|")
 
-    def __init__(self, name: str, inputs: list[Port], outputs: list[Port], rules: list[dict]):
+
+class Contract:
+    """A module's ports and its rules. Those of a table come row by row, and once more for each other mode of its outputs."""
+
+    def __init__(self, name: str, inputs: list[Port], outputs: list[Port], rules: list[dict], rows: int = 0):
         check_size(name, inputs)
-        self.name, self.inputs, self.outputs, self.rules = name, inputs, outputs, []
+        self.name, self.inputs, self.outputs, self.rules, self.rows = name, inputs, outputs, [], rows
         self.ports = {port.name: port for port in inputs}
         for number, rule in enumerate(rules, 1):
             try:
@@ -377,6 +385,18 @@ class Contract:
         """The inputs that no rule mentions."""
         used = set().union(*(names_in(e) for rule in self.rules for e in (rule.when, *rule.then.values())))
         return [port.name for port in self.inputs if port.name not in used]
+
+    def idle(self) -> list[int]:
+        """The numbers of the rules that no input meets, or of the rows for a table. They may be misread."""
+        left = {}
+        for number, rule in enumerate(self.rules):
+            left.setdefault(number % (self.rows or len(self.rules)) + 1, []).append(rule)
+        for values in self.cases():
+            left = {number: rules for number, rules in left.items()
+                    if not any(evaluate(rule.when, values, self.ports) for rule in rules)}
+            if not left:
+                break
+        return list(left)
 
     def input_bits(self) -> int:
         return sum(port.bits for port in self.inputs)
