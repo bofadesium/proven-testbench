@@ -139,8 +139,9 @@ The proven answer keys found all 49 bugs in seven circuits, the ALU's own one an
 **Three demonstrations run on a real DE2-115 board.** For all 66,688 settings of the switches, its lights and digits were the same
 as in the simulation. [They were set and read over the USB cable](testbench-agent/board/usb_check/README.md).
 
-These pictures are from the video too. A program plants 14 faults in the FPGA's memory, one after the other, and two tests look for
-them. A red light means that the test found the fault, and a green one that it didn't:
+These pictures are from the video too. A program plants 14 faults in the FPGA's memory, one after the other. Two tests look for
+them: MATS+, a short one from the literature, and one that Nemotron designed. A red light means that the test found the fault, and
+a green one that it didn't:
 
 ![Fourteen faults planted on the board, one after the other. MATS+ finds 9 of them, and the test that Nemotron designed finds all 14](march-test/board/on_board.gif)
 
