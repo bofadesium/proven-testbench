@@ -6,3 +6,9 @@
 # Python
 .venv/
 __pycache__/
+
+# What Quartus writes
+db/
+incremental_db/
+output_files/
+*.qws

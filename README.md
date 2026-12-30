@@ -56,7 +56,7 @@ fixed.sv: all 32,768 cases pass
 
 You need x86-64 Linux, or WSL2 on Windows. These steps were tested on Ubuntu 22.04.
 
-**1. Without an API key or the proof checker.** This finds the bug in the calculator's memory:
+**1. Without an API key.** The replay shows what the agent did in live runs, and has the results checked again:
 
 ```sh
 sudo apt update && sudo apt install python3-venv g++ make perl git curl
@@ -64,25 +64,43 @@ git clone https://github.com/bofadesium/proven-testbench
 cd proven-testbench/testbench-agent
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt        # also installs Verilator 5 and Yosys
+python3 replay.py
+```
+
+On a clean cloud machine with 4 cores, the setup took about 45 seconds and the replay 25.
+
+**No model is called in the replay.** What comes from a live run with Nemotron starts with `recorded:`. The simulator and the proof
+checker aren't replayed. They run on your computer. There are four parts, and `python3 replay.py queue` shows only that one:
+
+| Part | What you see |
+|---|---|
+| `alu` | The bug in the calculator's overflow light. AnTT refuses Nemotron's first model and accepts the second |
+| `decoder` | A page on which four rows of a decoder's table have exchanged their outputs. The usual decoder fails, as it should |
+| `queue` | A bug that 2,000 random sequences miss, and the inputs with which Nemotron showed it |
+| `ram` | Nemotron's 13 answers in the design of a RAM test. AnTT says which ones overlook a fault, and proves that the seventh catches all |
+
+Without the proof checker, the replay can only simulate. It then says that the models weren't checked, and leaves out `ram`.
+[What was recorded, and what wasn't](testbench-agent/recorded/README.md)
+
+The random test needs no model, so the next command is a live run. It finds the bug in the calculator's memory, and shows the
+shortest sequence that was found for it. The corrected version passes:
+
+```sh
 python3 agent.py designs/lab9Queue/lab9Queue.sv designs/lab9Queue/fixed.sv \
     --contract designs/lab9Queue/contract.json --unproven
 ```
 
-The last two commands took half a minute on a cloud machine with 4 cores. They run only the random test, and show the shortest
-sequence that was found for the bug. The corrected version passes.
-
-**2. With the proof checker, still without a key.** This has AnTT prove a model again that Nemotron wrote for the ALU, and finds
-the bug in the overflow light:
+**2. With the proof checker, still without a key.** The first command builds AnTT, once, which took 5 minutes on 4 cores:
 
 ```sh
 ./get_antt.sh                          # needs Rust: get it from https://rustup.rs, then run . "$HOME/.cargo/env"
-python3 agent.py designs/lab9ALU/lab9ALU.sv designs/lab9ALU/fixed.sv \
-    --contract designs/lab9ALU/contract.json --model designs/lab9ALU/model.antt
+python3 replay.py
+python3 agent.py designs/lab9Queue/fixed.sv --contract designs/lab9Queue/contract.json --facts designs/lab9Queue/facts.antt
 ```
 
-The first command builds AnTT, once. It took 14 to 20 minutes on 4 cores. The second one takes less than a minute. The
-[RAM tests](march-test/README.md#run-it) also run without a key from here on, in about a minute. In a new terminal, go back to
-`testbench-agent` and run `. .venv/bin/activate` first.
+Now the replay has all four parts, and takes about a minute. The last command proves the corrected memory right for every sequence
+of inputs, from saved facts. The [RAM tests](march-test/README.md#run-it) also run without a key from here on, in about a minute.
+In a new terminal, go back to `testbench-agent` and run `. .venv/bin/activate` first.
 
 **3. With Nemotron.** Join the [Nebius Builder Program](https://dev.nebius.com/builders), create an API key at
 [tokenfactory.nebius.com](https://tokenfactory.nebius.com), and put `NEBIUS_API_KEY=...` in a file named `.env` in the same
@@ -136,7 +154,7 @@ what to expect. With that, the table was right in 4 of 4 runs.
 
 | Folder | What it has |
 |---|---|
-| [`testbench-agent/`](testbench-agent/) | The agent, nineteen example circuits with contracts and planted bugs, and two DE2-115 board projects |
+| [`testbench-agent/`](testbench-agent/) | The agent, the replay, nineteen example circuits with contracts and planted bugs, and two DE2-115 board projects |
 | [`march-test/`](march-test/) | RAM tests that Nemotron designs, the proof of what they catch, and a DE2-115 board project |
 | [`nemotron-starter/`](nemotron-starter/) | A small web app that asks Nemotron about an image or a PDF page, with one example tool |
 

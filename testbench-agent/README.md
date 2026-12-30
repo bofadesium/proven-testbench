@@ -93,13 +93,15 @@ You need x86-64 Linux, or WSL2 on Windows. These steps were tested on Ubuntu 22.
 sudo apt update && sudo apt install python3-venv g++ make perl git curl
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt        # also installs Verilator 5 and Yosys
-./get_antt.sh                          # builds the proof checker: needs Rust (https://rustup.rs) and about 20 minutes
+./get_antt.sh                          # builds the proof checker: needs Rust (https://rustup.rs) and about 5 minutes
 ```
 
 If you have Rattle's source code already, use `./get_antt.sh /path/to/rattle`. It takes the proof checker from there if
 Rattle was built, and otherwise builds only the proof checker. The full Rattle compiler isn't needed.
 
-Try it without an API key. These commands use a saved model and saved facts, and have them proven again:
+Try it without an API key. `python3 replay.py` shows what the agent did in live runs, from [recorded answers](recorded/README.md)
+of Nemotron. No model is called, but AnTT checks the recorded models again, and Verilator runs the circuits. The next commands use a
+saved model and saved facts, and have them proven again:
 
 ```sh
 python3 agent.py designs/lab9ALU/lab9ALU.sv designs/lab9ALU/fixed.sv \
@@ -305,7 +307,9 @@ output on inputs that tell the formulas apart, and takes the formula that fits.
 | `plain_key.py`, `plain_testbench.py` | The baselines: an ordinary answer key and an ordinary testbench |
 | `bugs.py`, `mutants.py` | The bugs that we planted, and small ones that a program makes |
 | `compare.py`, `compare_reading.py`, `compare_tests.py` | The measurements. `measured/` has the answers of the last one |
+| `replay.py`, `recorded/` | Demonstrations without an API key, and the recorded answers that they use |
 | `designs/` | The circuits with their contracts, proven models or facts, and bugs |
 | `board/de2_115/`, `designs/lab9ALU/board/` | The decoder and the ALU on a DE2-115 board, each beside its answer key |
 
-`python3 -m unittest` runs the tests without calling a model. `test_tricks.py` has those that try to fool the agent.
+`python3 -m unittest` runs the tests without calling a model. `test_tricks.py` has those that try to fool the agent, and
+`test_boards.py` goes through every switch setting of the two boards.
